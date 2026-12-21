@@ -1,0 +1,16 @@
+import Nuclear from './art/Nuclear.webp';
+import NuclearBack from './art/NuclearBack.webp';
+import Campfire from './art/Campfire.webp';
+import Explosion from './art/Explosion.webp';
+import Candle from './art/Candle.webp';
+import Afterburner from './art/Afterburner.webp';
+import Spectral from './art/Spectral.webp';
+import Wildfire from './art/Wildfire.webp';
+import Atlas from './art/Atlas.webp';
+import CampfireBack from './art/CampfireBack.webp';
+import WildfireBack from './art/WildfireBack.webp';
+import SpectralBack from './art/SpectralBack.webp';
+import CandleBack from './art/CandleBack.webp';
+import AfterburnerBack from './art/AfterburnerBack.webp';
+import ExplosionBack from './art/ExplosionBack.webp';
+export const artwork={Nuclear,NuclearBack,CampfireBack,WildfireBack,SpectralBack,CandleBack,AfterburnerBack,ExplosionBack,Campfire,Explosion,Candle,Afterburner,Spectral,Wildfire,Atlas};

@@ -1,0 +1,18 @@
+{
+  "preset": "Wildfire",
+  "width": 5.45,
+  "height": 1.94,
+  "wind": 0.47,
+  "turbulence": 1.16,
+  "speed": 1.14,
+  "smoke": 1.3,
+  "sparks": 420,
+  "color": "#ff5909",
+  "power": 1,
+  "steps": 72,
+  "light": true,
+  "loop": false,
+  "seed": 0,
+  "haze": 1,
+  "shockwave": true
+}

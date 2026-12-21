@@ -1,0 +1,18 @@
+{
+  "preset": "Candle",
+  "width": 0.5,
+  "height": 0.88,
+  "wind": 0,
+  "turbulence": 0.17,
+  "speed": 0.74,
+  "smoke": 0,
+  "sparks": 0,
+  "color": "#ff982e",
+  "power": 1,
+  "steps": 72,
+  "light": true,
+  "loop": false,
+  "seed": 0,
+  "haze": 1,
+  "shockwave": true
+}

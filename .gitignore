@@ -1,0 +1,7 @@
+node_modules/
+Cinder-*.html
+*.tgz
+*.mp4
+*.webm
+.DS_Store
+*.log

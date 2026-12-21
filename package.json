@@ -1,0 +1,66 @@
+{
+  "name": "cinder-fire",
+  "description": "Cinder • cinematic volume shaders, interactive destruction, weather and effects for Three.js",
+  "version": "1.1.0",
+  "type": "module",
+  "repository": "github:Foxybotyy/explosion-factory",
+  "sideEffects": false,
+  "main": "./index.js",
+  "types": "./index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./index.d.ts",
+      "import": "./index.js"
+    },
+    "./react": {
+      "types": "./react.d.ts",
+      "import": "./react.js"
+    },
+    "./stage": "./legacy/stage.js",
+    "./sprites": "./legacy/sprites.js",
+    "./presets/*": "./legacy/presets/*"
+  },
+  "files": [
+    "index.js",
+    "index.d.ts",
+    "react.js",
+    "react.d.ts",
+    "engine",
+    "fx",
+    "legacy/fire.js",
+    "legacy/stage.js",
+    "legacy/sprites.js",
+    "legacy/fire.d.ts",
+    "legacy/stage.d.ts",
+    "legacy/sprites.d.ts",
+    "legacy/src",
+    "legacy/presets",
+    "README.md",
+    "THREE-LICENSE.txt",
+    "REFERENCES.md",
+    "thumbs",
+    "docs/vehicle.jpg",
+    "examples"
+  ],
+  "scripts": {
+    "build": "node build.mjs",
+    "test": "node test.mjs"
+  },
+  "peerDependencies": {
+    "three": "^0.180.0",
+    "react": "^19.0.0",
+    "@react-three/fiber": "^9.0.0"
+  },
+  "peerDependenciesMeta": {
+    "react": {
+      "optional": true
+    },
+    "@react-three/fiber": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "three": "0.180.0",
+    "esbuild": "0.28.2"
+  }
+}

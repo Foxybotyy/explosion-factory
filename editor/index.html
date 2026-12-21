@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Cinder 1.1 · Explosion Factory</title>
+<style>/* STYLE */</style></head><body>
+<header>
+ <button id="drawer" data-icon="menu" aria-label="Toggle library"></button>
+ <div class="brand"><svg viewBox="0 0 36 40" fill="currentColor"><path d="M5 32C-4 21 13 14 14 0c14 10 4 16 12 20 2-4 2-7 1-10 13 14 4 26-4 28 5-9-6-11-3-19C15 25 6 25 13 38z"/></svg>CINDER<small>1.1</small></div>
+ <div class="project"><span>Studio</span><b> / </b><span id="project"></span></div><div class="spacer"></div>
+ <button id="undo" title="Undo (Ctrl Z)" data-icon="undo"></button><button id="redo" title="Redo (Ctrl Shift Z)" data-icon="redo"></button>
+ <i></i><button id="open" title="Open effect JSON or GLB" data-icon="folder"><span>Open</span></button>
+ <button id="save" title="Save effect JSON (Ctrl S)" data-icon="save"><span>Save</span></button>
+ <button id="code" title="Copy Three.js setup" data-icon="code"><span>Code</span></button>
+ <button class="primary" id="export" data-icon="download">Export</button>
+ <button id="drawer2" title="Inspector" data-icon="controls"></button>
+</header>
+<main>
+ <aside id="library">
+  <div class="asidehead"><b>Effects</b><span id="total">12</span><div class="spacer"></div><button id="density" title="Switch list or grid" data-icon="list"></button></div>
+  <label class="search"><span data-icon="search"></span><input type="search" placeholder="Search effects" id="query" autocomplete="off" aria-label="Search effects"></label>
+  <div id="tiles"></div>
+  <button id="import" data-icon="cube">Import GLB model</button>
+ </aside>
+ <section id="studio">
+  <nav class="viewnav">
+   <div class="tabs"><button id="viewport" class="on" data-icon="scene">Scene</button><button id="nodes" data-icon="nodes">Nodes</button></div>
+   <div class="spacer"></div>
+   <select aria-label="Background" id="background"><option>Location</option><option>Grid</option><option>Black</option></select>
+   <select id="quality" aria-label="Quality" title="Volume quality"><option value="auto">Auto</option><option value="draft">Draft</option><option value="balanced">Balanced</option><option value="high">High</option><option value="cinematic">Cinematic</option></select>
+   <button id="maximize" title="Expand view (F)" data-icon="maximize"></button>
+  </nav>
+  <div id="screen">
+   <canvas id="canvas" aria-label="Interactive 3D viewport"></canvas>
+   <div class="overlay tools">
+    <button class="on" data-tool="orbit" data-icon="orbit" title="Orbit and zoom (Esc)"></button>
+    <button id="focus" data-icon="focus" title="Frame effect (Home)"></button>
+    <button id="spin" data-icon="spin" title="Turntable"></button>
+    <i></i>
+    <button data-tool="ignite" data-icon="fire" title="Paint fire on a registered surface"></button>
+    <button data-tool="fracture" data-icon="hammer" title="Shatter a static mesh"></button>
+    <button data-tool="scorch" data-icon="damage" title="Place a scorch mark"></button>
+   </div>
+   <output class="overlay stats" id="stats"></output>
+   <output id="hint"></output>
+   <button id="shot" class="overlay" data-icon="camera" title="Save scene PNG"></button>
+   <div id="busy">Preparing scene</div>
+  </div>
+  <div id="graph" hidden>
+   <div class="row"><label><input type="checkbox" id="useGraph"> Shader</label>
+   <select id="addNode" aria-label="Add node"></select><button id="resetGraph" title="Default nodes" data-icon="reset"></button><span class="spacer"></span><output id="connection">Select an output, then an input</output></div>
+   <div id="scrollNodes"><div id="board"><svg id="wires"></svg><div id="blocks"></div></div></div>
+  </div>
+  <div id="timeline">
+   <nav>
+    <button id="back" title="Restart (R)" data-icon="back"></button>
+    <button id="play" title="Play or pause (Space)" data-icon="play"></button>
+    <button id="next" title="Advance a frame" data-icon="next"></button>
+    <button id="loop" title="Loop playback" data-icon="loop"></button>
+    <button id="sound" title="Spatial audio" data-icon="mute"></button>
+    <output id="time"></output>
+    <div class="spacer"></div>
+    <select title="Interpolation after selected key" aria-label="Key interpolation" id="ease"><option value="smooth">Smooth</option><option value="linear">Linear</option><option value="hold">Hold</option></select>
+    <button id="removeKey" title="Delete selected key (Del)" data-icon="trash"></button>
+   </nav>
+   <div id="lanes"><div id="rows"></div><div id="needle"></div></div>
+  </div>
+ </section>
+ <aside id="inspector">
+  <nav class="tabs"><button class="on" data-section="Effect">Effect</button><button data-section="World">World</button><button data-section="Camera">Camera</button></nav>
+  <div id="params"></div>
+ </aside>
+</main>
+<input hidden type="file" id="file" accept=".json,.glb">
+<dialog id="output">
+ <form id="options">
+ <nav><b>Render export</b><div class="spacer"></div><button type="button" data-close data-icon="x" title="Close"></button></nav>
+ <div class="content">
+ <label>Format<select id="format"><option value="sheet">PNG sprite sheet</option><option value="webm">WebM video · alpha</option><option value="png">PNG frame · alpha</option><option value="scene">PNG scene · viewport</option></select></label>
+ <div id="isolated">
+ <label>Frame size<select id="resolution"><option>128</option><option selected>256</option><option>512</option><option>1024</option><option>2048</option></select></label>
+ <label id="tilesRow">Sheet grid<select id="columns"><option value="2">2 × 2</option><option value="4" selected>4 × 4</option><option value="6">6 × 6</option><option value="8">8 × 8</option><option value="16">16 × 16</option></select></label>
+ <label id="fpsRow">Frame rate<select id="fps"><option>12</option><option selected>24</option><option>30</option><option>60</option></select></label>
+ <label>Framing distance<input type="number" id="distance" value="1" min=".25" max="4" step=".05"></label>
+ <label>Include built-in props<input type="checkbox" id="include"></label>
+ <p>Transparent renders use a square camera. Scene lighting, the location, imported models, interactive damage and audio stay in the studio.</p>
+ </div>
+ <p id="estimate"></p><progress value="0" max="1"></progress><div id="renderStatus"></div>
+ </div>
+ <footer><button id="cancel" data-close type="button">Cancel</button><button type="submit" id="render" class="primary" data-icon="download">Render & save</button></footer>
+ </form>
+</dialog>
+<dialog id="snippet"><nav><b>Three.js integration</b><div class="spacer"></div><button data-close data-icon="x" title="Close"></button></nav>
+<div class="content"><textarea id="source" readonly spellcheck="false" aria-label="Scene code"></textarea></div>
+<footer><button id="copy" class="primary" data-icon="code">Copy code</button></footer></dialog>
+<div id="drop">Drop GLB model or effect JSON</div><div id="notice" role="status"></div>
+<script>/* APP */</script></body></html>

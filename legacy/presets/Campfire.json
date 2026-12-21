@@ -1,0 +1,18 @@
+{
+  "preset": "Campfire",
+  "width": 1.72,
+  "height": 1.96,
+  "wind": 0.11,
+  "turbulence": 1.04,
+  "speed": 1,
+  "smoke": 0.35,
+  "sparks": 164,
+  "color": "#ff5b09",
+  "power": 1,
+  "steps": 72,
+  "light": true,
+  "loop": false,
+  "seed": 0,
+  "haze": 1,
+  "shockwave": true
+}

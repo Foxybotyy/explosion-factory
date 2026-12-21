@@ -1,0 +1,23 @@
+{
+  "preset": "Nuclear",
+  "width": 7.25,
+  "height": 5.23,
+  "wind": 0.113,
+  "turbulence": 1,
+  "speed": 1,
+  "smoke": 1,
+  "sparks": 0,
+  "color": "#ff670f",
+  "capWidth": 1,
+  "stemWidth": 1,
+  "lift": 1,
+  "flash": 1,
+  "condensation": true,
+  "power": 1,
+  "steps": 108,
+  "light": true,
+  "loop": false,
+  "seed": 0,
+  "haze": 1,
+  "shockwave": true
+}

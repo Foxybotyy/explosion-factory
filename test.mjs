@@ -1,0 +1,82 @@
+import assert from 'node:assert/strict';
+import * as THREE from 'three';
+import { Cinder, FireWorld, defaultGraph, compileGraph, synthesize } from './index.js';
+assert.equal(Object.keys(Cinder.catalog).length, 12);
+for (const preset of Object.keys(Cinder.catalog)) {
+ const fx=Cinder.create(preset);
+ const {at,hit,duration}=fx.definition;
+ assert.ok(at>0 && duration>at);
+ assert.ok(fx.isGroup && fx.emitters.length);
+ fx.position.set(3,0,0);
+ let calls=0;
+ fx.addEventListener('impact', ({point})=>{
+   calls++;
+   assert.equal(point.x,3);
+ });
+ fx.setQuality('cinematic').enableDebris(false).setGraph(defaultGraph());
+ fx.keyframe('power',0,0,'linear').keyframe('power',duration,2);
+ fx.keyframe('color',0,'#000000').keyframe('color',duration,'#ffffff');
+ fx.seek(duration/2);
+ assert.equal(fx.current.power,1);
+ assert.equal(calls,0);
+ for(const emitter of fx.emitters){
+   assert.match(emitter.volume.material.fragmentShader,/float cn1=/);
+   assert.equal(emitter.uniforms.steps.value,156);
+ }
+ fx.play().update(hit+.01);assert.equal(calls,1);
+ fx.update(duration);assert.equal(fx.visible,false);
+ fx.configure({loop:true,seed:42}).play().update(duration+.015);
+ assert.ok(fx.time<.02 && fx.playing);
+ fx.pause().seek(at);
+ const saved=fx.exportPreset();
+ const copy=Cinder.restore(JSON.parse(JSON.stringify(saved)));
+ assert.deepEqual(copy.exportPreset(),saved);
+ assert.equal(copy.seek(at).current.power,fx.current.power);
+ const audio=synthesize(preset,duration,hit);
+ assert.ok(audio.length>0 && audio.every(Number.isFinite));
+ assert.throws(()=>fx.configure({rain:NaN}));
+ copy.dispose();fx.dispose();fx.dispose();
+}
+// The same wreckage must result for live play, scrubbing, and a bake.
+const car=Cinder.create('VehicleExplosion');
+const assemblies=[];
+car.ctx.props.traverse(o=>{ if(o.isGroup&&o.name)assemblies.push(o) });
+assert.equal(assemblies.filter(p=>p.name==='Wheel').length,4);
+assert.equal(assemblies.filter(p=>p.name==='Door').length,2);
+assert.ok(assemblies.filter(p=>p.name==='Glass').length>=40);
+const pose=t=>{
+  car.seek(t);
+  return assemblies.map(p=>[...p.position.toArray(),...p.quaternion.toArray()]);
+};
+const atRest=pose(0), inFlight=pose(1.67), settled=pose(6);
+assert.ok(inFlight.every((p,i)=>p.some((v,j)=>v!==atRest[i][j])));
+assert.ok(settled.every(p=>p.every(Number.isFinite)&&p[1]>=0));
+assert.deepEqual(pose(0),atRest);
+assert.deepEqual(pose(1.67),inFlight);
+car.seek(.96);assert.ok(car.ctx.shake>1.5);
+car.seek(1.35);assert.ok(car.ctx.shake>2);
+car.enableDebris(false).seek(3);
+assert.ok(assemblies.every(p=>!p.visible));
+car.seek(.1);assert.ok(assemblies.every(p=>p.visible));
+car.dispose();
+const motor=Cinder.create('Afterburner');
+assert.ok(motor.getObjectByName('Rocket engine')?.children.length>=6);
+motor.dispose();
+console.log(assemblies.length+' vehicle assemblies passed rewind, debris and landing checks.');
+const cycle=defaultGraph();cycle[1].inputs=[3];
+assert.throws(()=>compileGraph(cycle));
+assert.throws(()=>Cinder.create('bad name'));
+const wall=new THREE.Mesh(new THREE.BoxGeometry(4,2,.5),new THREE.MeshBasicMaterial());
+wall.position.y=1;
+const p=new THREE.Vector3(0,1,.25);
+const world=new FireWorld({seed:4});
+world.addSurface(wall).ignite(p,.48).update(.1);
+assert.ok(world.burningCount);
+world.setWeather({rain:1}).update(5);
+assert.ok(world.wet>.8 && world.scorchCount>0);
+world.reset().fracture(wall,p,1);
+assert.ok(world.chunkCount>1 && !wall.visible);
+world.update(.25).reset();
+assert.ok(wall.visible && !world.chunkCount);
+world.dispose();wall.material.dispose();wall.geometry.dispose();
+console.log('12 presets, graphs, event cues, project round trips, audio, weather and fracture passed.');

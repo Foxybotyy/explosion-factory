@@ -1,0 +1,18 @@
+{
+  "preset": "Spectral",
+  "width": 1.69,
+  "height": 2.2,
+  "wind": -0.08,
+  "turbulence": 1.35,
+  "speed": 0.72,
+  "smoke": 0.23,
+  "sparks": 146,
+  "color": "#02e9be",
+  "power": 1,
+  "steps": 72,
+  "light": true,
+  "loop": false,
+  "seed": 0,
+  "haze": 1,
+  "shockwave": true
+}

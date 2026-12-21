@@ -2,11 +2,18 @@
 
 **Cinder 1.1** is a library of 12 reusable Three.js effects with an offline visual editor. Bring your own camera and environment, or render from the scenes in the studio.
 
-[![A car coming apart over a wet industrial yard](docs/vehicle.jpg)](https://github.com/Foxybotyy/explosion-factory/releases/download/v1.1.0/Explosion-Factory-4K.mp4)
+**Playback warning**  The films contain bright flashes, strong camera shake and loud impacts. The studio starts paused. Lower **Camera → Lens → Shake** before pressing play to reduce motion.
 
-[4K film · 53.5 seconds](https://github.com/Foxybotyy/explosion-factory/releases/download/v1.1.0/Explosion-Factory-4K.mp4) · [Car sequence · 7.5 seconds](https://github.com/Foxybotyy/explosion-factory/releases/download/v1.1.0/Vehicle-Explosion-4K.mp4) · [Smaller 4K file](https://github.com/Foxybotyy/explosion-factory/releases/download/v1.1.0/Explosion-Factory-4K-Share.mp4) · [Offline studio](https://github.com/Foxybotyy/explosion-factory/releases/download/v1.1.0/Cinder-1.1.html) · [Sprites and sounds](https://github.com/Foxybotyy/explosion-factory/releases/download/v1.1.0/Explosion-Factory-Assets.zip) · [Visual references](REFERENCES.md)
+[![Watch the silent vehicle explosion preview](docs/vehicle.jpg)](https://raw.githubusercontent.com/Foxybotyy/explosion-factory/main/docs/vehicle.webp)
 
-**Playback warning**  The film contains bright flashes, strong camera shake and loud impacts. The editor starts paused on the vehicle explosion. Lower **Camera → Lens → Shake** before pressing play to reduce motion.
+| Film | Play in your browser · silent | Download MP4 with sound | 4K original |
+| --- | --- | --- | --- |
+| Vehicle explosion · 7.5 s | [Watch car](https://raw.githubusercontent.com/Foxybotyy/explosion-factory/main/docs/vehicle.webp) | [720p · 6.2 MB](https://github.com/Foxybotyy/explosion-factory/releases/download/v1.1.0/Vehicle-Explosion-720p.mp4) | [4K · 44 MB](https://github.com/Foxybotyy/explosion-factory/releases/download/v1.1.0/Vehicle-Explosion-4K.mp4) |
+| All 12 effects · 53.5 s | [Watch reel](https://raw.githubusercontent.com/Foxybotyy/explosion-factory/main/docs/reel.webp) | [720p · 9.5 MB](https://github.com/Foxybotyy/explosion-factory/releases/download/v1.1.0/Explosion-Factory-720p.mp4) | [4K · 423 MB](https://github.com/Foxybotyy/explosion-factory/releases/download/v1.1.0/Explosion-Factory-4K.mp4) |
+
+The silent previews play once. Refresh to replay. GitHub downloads the MP4 files. Open the saved file in your video player. For a single file with both films, [download the offline player](https://github.com/Foxybotyy/explosion-factory/releases/download/v1.1.0/Watch-Explosion-Factory.html) and open it in Chrome or Edge. It includes MP4 and WebM playback, scene selection and both stereo tracks.
+
+[Smaller 4K file](https://github.com/Foxybotyy/explosion-factory/releases/download/v1.1.0/Explosion-Factory-4K-Share.mp4) · [Offline studio](https://github.com/Foxybotyy/explosion-factory/releases/download/v1.1.0/Cinder-1.1.html) · [Sprites and sounds](https://github.com/Foxybotyy/explosion-factory/releases/download/v1.1.0/Explosion-Factory-Assets.zip) · [Visual references](REFERENCES.md)
 
 | Meteor impact | Rocket engine | Wildfire |
 | --- | --- | --- |

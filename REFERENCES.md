@@ -19,4 +19,4 @@ These links describe the visual cues behind the effects. The shader code, simula
 
 ## Scenery and code
 
-The studio uses generated panoramic backgrounds and a texture atlas. Their prompt records are in [art/credits.md](art/credits.md) and [legacy/art/Prompts.md](legacy/art/Prompts.md). The standalone HTML embeds Three.js and its [license notice](THREE-LICENSE.txt).
+The studio uses generated panoramic backgrounds and a texture atlas. Their prompt records are in [art/credits.md](art/credits.md) and [legacy/art/Prompts.md](legacy/art/Prompts.md). The standalone HTML embeds Three.js and its [license notice](licenses/three.js.txt).

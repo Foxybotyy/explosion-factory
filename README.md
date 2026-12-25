@@ -163,3 +163,5 @@ The [asset pack](https://github.com/Foxybotyy/explosion-factory/releases/downloa
 ## Build from the full source folder
 
 Use Node 22 or newer. Run `npm install`, `npm test` and `npm run build` in the source folder. The build writes **Cinder-1.1.html** there. Run `npm pack` to make a local game package. The runtime tarball excludes the studio and ImageGen locations. The public API and optional React component have declarations in `index.d.ts` and `react.d.ts`. The shader modules are under `legacy/src`, `fx` and `engine`. Location credit and prompt records are in `art/credits.md` and `legacy/art/Prompts.md`.
+
+[licenses/three.js.txt](licenses/three.js.txt) is the license of the Three.js library and covers Three.js only.

@@ -1,11 +1,12 @@
 import * as T from 'three';
 import { depthChunk } from './volume.js';
 import { seeded } from './noise.js';
+import { fogGLSL } from './surround.js';
 
-const vertex = /* glsl */ `
+const vertex = `
 attribute vec4 randoms;
 uniform float t, wind, seed;
-uniform vec2 viewport;
+uniform vec2 viewport,windDir;
 varying vec4 vClip;
 varying vec2 local;
 varying float brightness,white;
@@ -16,14 +17,16 @@ vec3 flight(float u, float theta, float spread) {
     float height=(.33+.87*randoms.w)*u;
     float curling=theta+3.85*u+.17*sin(7.*u+theta);
     float distance=(.099+.312*spread)*(.95-.34*sin(3.8*u)+smoothstep(.52,.91,height));
-    return vec3(cos(curling)*distance+wind*height*.8,height,sin(curling)*distance);
+    vec2 way=vec2(cos(curling),sin(curling))*distance+windDir*wind*height*.8;
+    return vec3(way.x,height,way.y);
   #elif MODE == 1
     float e=randoms.z;
     float speed=.78+randoms.w*2.81;
     float distance=(1.-exp(-2.4*u))*speed*(1.11-e*.67);
     xz=vec2(cos(theta),sin(theta))*distance;
     float y=max(0.,u*((.69+e*1.54)*speed*.55-1.77*u));
-    return vec3(xz.x+wind*u*.38,y+.005,xz.y);
+    xz+=windDir*wind*u*.38;
+    return vec3(xz.x,y+.005,xz.y);
   #elif MODE == 4
     float a=theta+4.6*u+.36*sin(u*13.+theta);
     xz=vec2(cos(a),sin(a))*radius*(1.17-.63*u);
@@ -32,7 +35,8 @@ vec3 flight(float u, float theta, float spread) {
     xz*=.73+.4*u;
   #endif
   float rise=u*(.65+randoms.w*.94);
-  return vec3(xz.x+rise*wind,rise,xz.y);
+  xz+=windDir*wind*rise;
+  return vec3(xz.x,rise,xz.y);
 }
 void main(){
   float theta=randoms.x*6.283185+seed;
@@ -73,19 +77,20 @@ void main(){
   vClip=gl_Position=head;
 }
 `;
-const fragment = /* glsl */ `
+const fragment = `
 uniform float power;
 uniform vec3 tint;
 varying vec2 local;
 varying float brightness,white;
 ${depthChunk}
+${fogGLSL}
 void main() {
   if (brightness<=.0001 || (useDepth && depthAt(screenUV())<surfaceDepth()))discard;
   float r=length(vec2(local.x,local.y*.58));
   float tail=.2+.8*smoothstep(-1.,.61,local.y);
   float alpha=exp2(-19.*r*r)*.9+.105*exp2(-4.*r*r);
   vec3 col=(tint*7.+sqrt(tint)*white*2.+.14*white)*power;
-  gl_FragColor=vec4(col,brightness*tail*alpha);
+  gl_FragColor=vec4(col,brightness*tail*alpha*(1.-fogAt(vClip.w)));
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }
@@ -109,15 +114,13 @@ export function embers(uniforms,mode) {
   return mesh;
 }
 
-// A shock front lifts a shallow, irregular skirt of dust and refracts
-// the ground behind the pressure wave. The centre remains transparent.
 export function pressure(uniforms,mode) {
   const geometry=new T.PlaneGeometry(2,2,96,96);
   geometry.rotateX(-Math.PI/2);
   const material=new T.ShaderMaterial({
     uniforms, defines:{MODE:mode}, side:T.DoubleSide,forceSinglePass:true,
     transparent:true, premultipliedAlpha:true,depthWrite:false,
-    vertexShader: /* glsl */ `
+    vertexShader: `
       uniform float t;
       varying vec4 vClip;
       varying vec2 q;
@@ -129,15 +132,16 @@ export function pressure(uniforms,mode) {
         vClip=gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
       }
     `,
-    fragmentShader: /* glsl */ `
+    fragmentShader: `
       precision highp sampler3D;
       uniform sampler3D flow;
       uniform sampler2D sceneColor;
       uniform bool useColor;
-      uniform float t,power,haze;
-      uniform vec3 tint;
+      uniform float t,power,haze,dustAmount;
+      uniform vec3 tint,dustColor,sunDir,sunColor,skyColor;
       varying vec2 q;
       ${depthChunk}
+      ${fogGLSL}
       void main(){
         vec2 uv=screenUV();
         if(useDepth && depthAt(uv)<surfaceDepth()) discard;
@@ -150,18 +154,21 @@ export function pressure(uniforms,mode) {
         #else
           float life=1.-smoothstep(.02,.94,t);
         #endif
-        float edge=exp2(-abs(f)*64.);
-        float dust=exp2(-abs(f+.113)*10.)*smoothstep(.14,.64,n.z);
-        float alpha=life*(.29*dust+.31*edge);
-        vec3 col=mix(vec3(.13,.13,.14),tint*power*1.6,exp(-3.6*t));
+        float edge=exp2(-abs(f)*44.);
+        float patchy=smoothstep(.30,.72,n.z)*smoothstep(.2,.65,n.y);
+        float dust=exp2(-abs(f+.10)*11.)*patchy;
+        float alpha=life*(.17*dust+.05*edge)*min(1.,dustAmount);
+        vec3 day=sunColor*max(0.,sunDir.y)+skyColor;
+        vec3 col=mix(dustColor*day,tint*power*.55,.55*exp(-4.6*t));
         #if MODE==6
-          alpha*=.60;
-          col=mix(vec3(.132,.094,.077),tint*power*2.3,exp(-1.32*t));
+          alpha*=.8;
+          col=mix(vec3(.42,.32,.25)*day,tint*power*.9,.6*exp(-1.6*t));
         #endif
+        col=mix(col,fogColor,fogAt(vClip.w));
         vec3 refractColor=vec3(0.);
         if(useColor){
           vec2 shift=vec2(q.x,q.y*.29)*haze*life*(edge*.021+dust*.007);
-          refractColor=(texture2D(sceneColor,uv+shift).rgb-texture2D(sceneColor,uv).rgb)*(1.-alpha);
+          refractColor=max(texture2D(sceneColor,uv+shift).rgb-texture2D(sceneColor,uv).rgb,-.22*texture2D(sceneColor,uv).rgb)*(1.-alpha);
         }
         gl_FragColor=vec4(col,alpha);
         #include <tonemapping_fragment>
@@ -175,4 +182,101 @@ export function pressure(uniforms,mode) {
   ring.position.y=.012;
   ring.renderOrder=-1;
   return ring;
+}
+
+export function shockwave(uniforms,mode){
+  const geometry=new T.SphereGeometry(1,64,24,0,Math.PI*2,0,Math.PI*.5);
+  const material=new T.ShaderMaterial({
+    uniforms,defines:{MODE:mode},transparent:true,premultipliedAlpha:true,depthWrite:false,
+    vertexShader:`
+      varying vec4 vClip;
+      varying vec3 n,view;
+      void main(){
+        vec4 p=modelViewMatrix*vec4(position,1.);
+        n=normalMatrix*position;view=-p.xyz;
+        vClip=gl_Position=projectionMatrix*p;
+      }`,
+    fragmentShader:`
+      uniform sampler2D sceneColor;
+      uniform bool useColor;
+      uniform float t,power,haze,waveGain;
+      varying vec3 n,view;
+      ${depthChunk}
+      void main(){
+        vec2 uv=screenUV();
+        if(useDepth&&depthAt(uv)<surfaceDepth())discard;
+        vec3 N=normalize(n);
+        float graze=1.-abs(dot(N,normalize(view)));
+        float shell=smoothstep(.62,.93,graze)*(1.-smoothstep(.965,1.,graze));
+        #if MODE==6
+          float life=(1.-smoothstep(.5,2.6,t))*smoothstep(0.,.12,t);
+        #else
+          float life=(1.-smoothstep(.12,.62,t))*smoothstep(0.,.03,t);
+        #endif
+        float k=shell*life*min(1.,power);
+        vec3 bent=vec3(0.);
+        if(useColor){
+          vec2 shift=-normalize(N.xy+vec2(.00001))*k*haze*.0095*min(1.7,waveGain);
+          vec2 other=clamp(uv+shift,0.,1.);
+          bent=vec3(texture2D(sceneColor,uv+shift*.94).r,texture2D(sceneColor,other).g,texture2D(sceneColor,uv+shift*1.06).b)
+            -texture2D(sceneColor,uv).rgb;
+          bent=max(bent,-.22*texture2D(sceneColor,uv).rgb);
+        }
+        float vapour=k*k*.006*waveGain*waveGain;
+        if(k<.002)discard;
+        gl_FragColor=vec4(vec3(.62,.66,.70)*vapour+bent,vapour);
+      }`
+  });
+  const mesh=new T.Mesh(geometry,material);
+  mesh.name='Cinder / pressure wave';
+  mesh.position.y=.01;mesh.renderOrder=-1;
+  return mesh;
+}
+
+export function groundShadow(uniforms,half){
+  const geometry=new T.PlaneGeometry(2,2).rotateX(-Math.PI/2);
+  const material=new T.ShaderMaterial({
+    uniforms,transparent:true,depthWrite:false,
+    vertexShader:`
+      uniform vec3 gridSize;
+      varying vec4 vClip;
+      varying vec3 ground;
+      void main(){
+        ground=vec3(position.x*gridSize.x*1.2,0.,position.z*gridSize.z*1.2);
+        vClip=gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+      }`,
+    fragmentShader:`
+      precision highp sampler3D;
+      uniform sampler3D densityMap;
+      uniform vec3 gridLow,gridSize,sunDir,sunColor,skyColor;
+      uniform float shade,selfShadow;
+      varying vec3 ground;
+      ${depthChunk}
+      float smokeAt(vec3 p){
+        vec3 q=(p-gridLow)/gridSize;
+        vec3 inside=step(vec3(0.),q)*step(q,vec3(1.));
+        return texture(densityMap,q).r*inside.x*inside.y*inside.z;
+      }
+      void main(){
+        if(useDepth&&depthAt(screenUV())<surfaceDepth()*.9985)discard;
+        float grain=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
+        float climb=max(.12,sunDir.y);
+        float reach=min(4.5,gridSize.y/climb),stepSize=reach/20.;
+        float depth=0.,over=0.;
+        for(int i=0;i<20;i++)depth+=smokeAt(ground+vec3(0.,.02,0.)+sunDir*(float(i)+grain)*stepSize)*stepSize;
+        for(int i=0;i<8;i++)over+=smokeAt(ground+vec3(0.,.02+(float(i)+grain)*gridSize.y/8.,0.))*gridSize.y/8.;
+        vec3 w=vec3(.2126,.7152,.0722);
+        float sun=dot(sunColor,w)*climb,sky=dot(skyColor,w);
+        float left=(sun*exp(-depth*.8)+sky*(.38+.62*exp(-over*.45)))/max(.0001,sun+sky);
+        vec2 edge=abs(ground.xz)/(gridSize.xz*1.2);
+        float fade=1.-smoothstep(.72,1.,length(edge));
+        float alpha=(1.-left)*shade*fade*min(1.,selfShadow);
+        if(alpha<.003)discard;
+        gl_FragColor=vec4(vec3(0.),alpha);
+      }`
+  });
+  const mesh=new T.Mesh(geometry,material);
+  mesh.name='Cinder / smoke shadow';
+  mesh.position.y=.014;mesh.renderOrder=-3;
+  return mesh;
 }

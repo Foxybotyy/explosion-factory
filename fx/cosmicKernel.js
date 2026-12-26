@@ -1,4 +1,6 @@
 import * as T from 'three';
+import {firelight} from '../legacy/src/surround.js';
+const raw=new T.Color();
 
 export const smooth=(a,b,t)=>T.MathUtils.smoothstep(t,a,b);
 export const fall=(a,b,t)=>1-smooth(a,b,t);
@@ -13,12 +15,10 @@ export const mesh=(parent,g,m,...xyz)=>attach(parent,new T.Mesh(g,m),...xyz);
 export const lamp=(parent,color,...xyz)=>attach(parent,new T.PointLight(color,0),...xyz);
 export function shine(light,s,value,color=s.color){
   light.visible=!!s.light;
-  light.color.set(color);
+  firelight(light.color,raw.set(color));
   light.intensity=Math.max(0,value)*s.power;
 }
 
-// Short line segments align with each particle's trajectory. Segments
-// expand in the camera plane, so they do not disappear when viewed edge on.
 export function streaks(ctx,parent,count,path,fragment,additive=true) {
   const geom=new T.InstancedBufferGeometry();
   const quad=new T.PlaneGeometry(2,2);
@@ -29,7 +29,7 @@ export function streaks(ctx,parent,count,path,fragment,additive=true) {
   geom.setAttribute('randoms',new T.InstancedBufferAttribute(seeds,4));
   geom.instanceCount=count;
   const uniforms={clock:{value:0},power:{value:1},wind:{value:0},glow:{value:new T.Color()},variation:{value:0},sizeScale:{value:1}};
-  const shared=/* glsl */`
+  const shared=`
     uniform float clock,power,wind,variation,sizeScale;
     uniform vec3 glow;
     varying vec2 local;
@@ -43,7 +43,7 @@ export function streaks(ctx,parent,count,path,fragment,additive=true) {
   const mat=new T.ShaderMaterial({
     depthWrite:false,transparent:true,side:T.DoubleSide,forceSinglePass:true,premultipliedAlpha:true,uniforms,
     blending:additive?T.AdditiveBlending:T.NormalBlending,
-    vertexShader:shared+/* glsl */`
+    vertexShader:shared+`
       attribute vec4 randoms;
       void main(){
         ran=fract(randoms+fract(variation*vec4(.371,.521,.109,.613)));
@@ -60,7 +60,7 @@ export function streaks(ctx,parent,count,path,fragment,additive=true) {
         gl_Position=alpha>.00005?projectionMatrix*p:vec4(2.,2.,2.,1.);
       }
     `,
-    fragmentShader:shared+/* glsl */`
+    fragmentShader:shared+`
       void main(){
         vec3 tint=vec3(1.);
         float opacity=alpha;
@@ -90,7 +90,7 @@ export function streaks(ctx,parent,count,path,fragment,additive=true) {
   }
 }
 
-export const hotTrail=/* glsl */`
+export const hotTrail=`
   float core=exp2(-9.*sq(local.y))*(.52+.48*local.x);
   opacity*=core*fall(.73,1.,abs(local.x));
   tint=power*mix(glow,vec3(1.,.83,.64),.32*ran.y+.34*core)*(2.1+3.3*ran.x);

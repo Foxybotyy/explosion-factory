@@ -1,0 +1,48 @@
+export const pyre=`
+uniform float spread,climb;
+uniform vec4 bed;
+uniform vec2 metres;
+Medium earthMedium(vec3 p){
+  float life=progress;
+  if(life<.002)return Medium(vec3(0.),0.);
+  vec3 m=vec3(p.x*metres.x,p.y*metres.y,p.z*metres.x);
+  float y=m.y;
+  if(y>climb+1.)return Medium(vec3(0.),0.);
+  vec4 stray=field(vec3(.4,y*.55-t*.62,seed*.1+3.1));
+  m.xz-=windDir*(.03+.62*wind)*(y+.075*y*y);
+  m.x-=.95*stray.x*ss(.5,4.,y);
+  m.z-=.80*stray.z*ss(.5,4.,y);
+  float gather=ss(.4,3.6,y);
+  float d=length(vec2(max(0.,abs(m.x-bed.x)-bed.y*(1.-.80*gather)),m.z));
+  float pulse=sin(5.1*t-1.9*y);
+  float radius=bed.z*(1.-.26*ss(.2,2.1,y))+.23*max(0.,y-.9)+.085*pulse*ss(.2,1.2,y);
+  if(d>radius+.95+.14*y)return Medium(vec3(0.),0.);
+  float fine=ss(30.,120.,steps);
+  float slow=1./(1.+.13*y);
+  vec3 q=vec3(m.x*slow,.92*log(1.+.13*y)/.13,m.z*slow)*1.35-vec3(0.,2.5*t,0.);
+  vec4 a=field(q*.74);
+  vec4 b=field(twist*q*1.62+.9*a.xyz);
+  vec4 c=blob(q*1.12+.95*a.xyz);
+  vec4 e=blob(twist*q*2.55+.6*c.xyz);
+  vec4 g=blob(q*5.6+.5*e.xyz);
+  float grain=field(q*13.+g.xyz*.7).w*fine;
+  vec4 tongue=field(vec3(m.x*2.7,y*.95-t*3.9,m.z*2.7)+1.25*a.xyz);
+  vec4 lick=field(vec3(m.x*6.3,y*2.1-t*6.6,m.z*6.3)+1.4*tongue.xyz);
+  float billow=.31*a.w+.31*c.w+.19*e.w+.10*g.w+.03*grain;
+  float amp=.95+.20*y;
+  float low=fall(.3,2.2,y);
+  float f=radius-d+rough*amp*(mix(billow,.62*tongue.w+.32*lick.w+.35*billow,.75*low));
+  float density=ss(-.03,.05+.055*y,f)*ss(0.,.10,y)*fall(climb-.7,climb+.6,y+.8*billow);
+  if(density<.0002)return Medium(vec3(0.),0.);
+  float reach=bed.w*(1.+.20*pulse);
+  float heat=1.02-.62*y/reach+rough*(1.05*tongue.w+.62*lick.w+.55*b.y-.72*c.w-.30*e.w+.12*grain)+.16*min(f,.7);
+  float fire=ss(.24,.46,heat)*fall(reach*1.15,reach*1.75,y);
+  float hot=ss(.16,1.72,heat);
+  vec3 gas=power*flameColor(hot)*(.10+1.25*ss(-.22,.30,lick.w+.5*tongue.w+.3*g.w));
+  float thick=density*mix(smoke*mix(32.,19.,ss(1.5,7.,y)),6.5,fire);
+  smokeNormal=normalize(.45*vec3(m.x-bed.x,.25,m.z)/max(.4,d)+.85*c.xyz+.62*transpose(twist)*e.xyz+.42*g.xyz);
+  vec3 soot=mix(vec3(.075,.070,.068),vec3(.17,.165,.16),ss(1.5,7.,y))*(.45+.85*ss(-.26,.26,billow));
+  scatter=thick*(1.-fire)*soot*life;
+  return Medium(thick*fire*gas*life,thick*life);
+}
+`;

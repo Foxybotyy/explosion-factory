@@ -67,8 +67,6 @@ function tarmac(kit,stage,jet=false) {
 export function explosion(kit,fx,stage){
   tarmac(kit,stage);
   const {mesh,material,batch,random:R}=kit;
-  // Loose black fragments follow ballistic trajectories and fade in size
-  // as they lose momentum. The lit side catches the initial flash.
   const fragments=[];
   for(let i=0;i<96;i++){
     const s=.009+R()**3*.048;
@@ -120,7 +118,6 @@ export function explosion(kit,fx,stage){
   }
   batch(jersey,padMat);
 }
-
 
 export function afterburner(kit,fx,stage) {
   tarmac(kit,stage,true);

@@ -1,16 +1,21 @@
 import {vehicleRig} from './vehicleRig.js';
 import * as T from 'three';
 import {finish,lit,body} from './cosmicMetal.js';
+import {medium} from './earthVolumes.js';
+import {pyre} from './pyre.js';
 import {group,lamp,shine,pi,tau,smooth,fall,streaks,hotTrail} from './cosmicKernel.js';
 
-// A clear-coat approximation under a growing mask of soot, bare steel and
-// glowing paint edges. The damage front stays fixed in car-local coordinates.
 function lacquer(damage) {
   const m=finish(0x397087,.24,.31);
   m.onBeforeCompile=shader=>{
     shader.uniforms.cinderBurn=damage;
-    shader.vertexShader='varying vec3 carPosition;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\ncarPosition=position;');
-    shader.fragmentShader=/* glsl */`
+    shader.vertexShader='varying vec3 carPosition;uniform float cinderBurn;\n'+shader.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
+      carPosition=position;
+      float swell=smoothstep(.5,2.6,cinderBurn);
+      float ripple=sin(position.x*9.+position.z*4.)*.5+sin(position.x*21.-position.z*13.+position.y*9.)*.3;
+      transformed.y+=swell*(.13*exp(-2.2*dot(position.xz+vec2(.3,0.),position.xz+vec2(.3,0.)))*smoothstep(1.2,1.5,position.y)+.016*ripple*smoothstep(.8,1.1,position.y));
+      transformed.z+=swell*sign(position.z)*smoothstep(.6,.9,abs(position.z))*(.055*exp(-1.4*(position.x+.5)*(position.x+.5))+.019*ripple);`);
+    shader.fragmentShader=`
       varying vec3 carPosition;
       uniform float cinderBurn;
       float carhash(vec2 p){
@@ -22,7 +27,7 @@ function lacquer(damage) {
         vec2 i=floor(p),v=fract(p);v=v*v*(3.-2.*v);
         return mix(mix(carhash(i),carhash(i+vec2(1,0)),v.x),mix(carhash(i+vec2(0,1)),carhash(i+1.),v.x),v.y);
       }
-    `+shader.fragmentShader.replace('#include <color_fragment>',/* glsl */`
+    `+shader.fragmentShader.replace('#include <color_fragment>',`
       #include <color_fragment>
       vec3 car=carPosition;
       vec2 uvCar=car.xy+car.z*vec2(.31,.57);
@@ -33,7 +38,7 @@ function lacquer(damage) {
       float pinstripe=(1.-smoothstep(.001,.006,abs(car.y-.599)))*flank;
       diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.94,.41,.036),pinstripe);
       diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.017,.019,.021)*(.1+1.44*patina),burn);
-    `).replace('#include <emissivemap_fragment>',/* glsl */`
+    `).replace('#include <emissivemap_fragment>',`
       #include <emissivemap_fragment>
       vec3 refl=reflect(-normalize(vViewPosition),normal);
       float band=exp2(-abs(refl.y-.22)*5.)+.66*exp2(-abs(refl.y-.27)*67.);
@@ -64,7 +69,6 @@ function coupe(ctx){
     const d=Math.abs(Math.abs(x)-1.426);
     return d<.454?.389+Math.sqrt(.454**2-d*d):.243;
   };
-  // Shaped flanks stop short of the wheel arches.
   for(const k of [-1,1]){
     const rows=[];
     for(let i=0;i<=200;i++){
@@ -115,7 +119,6 @@ function coupe(ctx){
       }
     }
     m=part('Mirror');
-    // Mirrors, trim and rear vents.
     m.link(carbon,.032,[.59,1.01,.856*k],[.55,1.082,1.024*k]);
     m.box(paint,.548,1.104,1.057*k,.117,.114,.207,.034);
     m.box(chrome,.486,1.111,1.067*k,.009,.074,.169,.004);
@@ -146,7 +149,6 @@ function coupe(ctx){
   m.box(black,.317,.875,0,1.198,.216,1.604,.016);
   m=part('Trunk');
   m.box(paint,-1.522,.904,0,1.384,.166,1.648,.036);
-  // Front grille, splitter, headlights and radiator slats.
   m=part('Grille');
   m.box(paint,2.197,.543,0,.223,.556,1.763,.085);
   m.box(carbon,2.322,.623,0,.043,.287,1.631,.019);
@@ -172,7 +174,6 @@ function coupe(ctx){
   m.box(paint,-2.191,.553,0,.158,.541,1.725,.048);
   m.box(rubber,-2.19,.276,0,.213,.13,1.784,.02);
   m.box(carbon,-2.079,1.042,.0,.247,.047,1.786,.009);
-  // Bent roof panels and pillars.
   m=part('Roof');
   m.box(paint,-.296,1.474,0,1.098,.077,1.478,.038);
   m.box(carbon,-.217,1.515,.0,.737,.016,1.059,.008);
@@ -195,8 +196,6 @@ function coupe(ctx){
   const scatter=rig.bake(),shatter=windows.bake();
   const panel=group(ctx.props);
   const skin=body(panel);
-  // A thin stamped panel, reinforcing ribs, trim and recessed air intake.
-  // Its shape folds along two creases under the initial blast.
   const hoodBurn={value:-1};
   const panelPaint=lacquer(hoodBurn);
   const rows=[];
@@ -302,20 +301,22 @@ export function vehicle(ctx) {
   const animate=coupe(ctx),eject=pieces(ctx);
   const tint='#ff640c';
   const flare=lamp(ctx.root,tint,1.24,.86,1.14);
-  const flash=ctx.fire({preset:'Explosion',width:4.33,height:3.62,sparks:277,seed:213,light:false,shockwave:false,color:tint});
-  const burst=ctx.fire({preset:'Explosion',width:5.39,height:4.57,seed:73,sparks:258,light:false,shockwave:false,color:tint});
+  const flash=ctx.fire({preset:'Explosion',width:4.33,height:3.62,sparks:277,seed:213,light:false,shockwave:false,color:tint,life:4.6,smoke:.85,dust:0});
+  const burst=ctx.fire({preset:'Explosion',width:5.39,height:4.57,seed:73,sparks:258,light:false,shockwave:false,color:tint,life:5.8,dust:0});
   const bonnet=ctx.fire({preset:'Campfire',width:2.75,height:3.21,seed:67,sparks:91,light:false,color:tint,wind:.139,smoke:1.84});
-  const cabin=ctx.fire({preset:'Wildfire',width:4.15,height:3.57,sparks:172,seed:322,light:false,wind:.18,smoke:1.49,color:tint});
-  // Multiple heat distortion passes may subtract the same bright fragment
-  // at a depth edge. Use one lower-amplitude heat pass for this compound blast.
-  for(const f of [burst,cabin,bonnet])f.configure({haze:0});
+  const wide=5.2,tall=4.7;
+  const blaze=medium(ctx,pyre,{width:wide,height:tall,color:tint,smoke:1,seed:29,name:'Vehicle fire'},true);
+  blaze.uniforms.spread={value:0};blaze.uniforms.climb={value:0};
+  blaze.uniforms.bed={value:new T.Vector4()};blaze.uniforms.metres={value:new T.Vector2(wide*.5,tall)};
+  for(const f of [burst,blaze,bonnet])f.configure({haze:0});
   flash.configure({haze:.31});
-  const embers=[[-2.47,1.1],[-1.35,-1.8],[2.73,1.37],[.31,2.16]].map(([x,z],i)=>{
-    const f=ctx.fire({preset:'Campfire',width:1.49-i*.14,height:1.8-i*.18,seed:113+31*i,sparks:55,light:false,wind:.23,smoke:1.41,haze:0,color:tint});
+  flash.shadow.position.y=.014-.67;burst.shadow.position.y=.014-.36;
+  const embers=[[1.9,1.35],[-2.1,1.45]].map(([x,z],i)=>{
+    const f=ctx.fire({preset:'Campfire',width:1.25-i*.2,height:.62-i*.1,seed:113+31*i,sparks:55,light:false,wind:.23,smoke:.4,haze:0,color:tint});
     f.position.set(x,.036,z);
     return f;
   });
-  const trails=streaks(ctx,ctx.debris,1970,/* glsl */`
+  const trails=streaks(ctx,ctx.debris,1970,`
     float age=max(.0,clock-ran.z*.44);
     float a=tau*ran.x;
     float speed=(1.7+6.7*ran.w)*(1.-exp(-age*2.11));
@@ -333,19 +334,20 @@ export function vehicle(ctx) {
     const scale=(.11+.157*rise+.74*smooth(-.1,.37,d))*heat;
     bonnet.position.set(1.328,.871-.82*smooth(0,.31,d),.14);
     bonnet.scale.set(Math.max(.01,scale),Math.max(.01,scale),Math.max(.01,scale));
-    bonnet.visible=scale>.02;
+    bonnet.visible=scale>.02&&d<.75;
     bonnet.seek(t*1.14);
     flash.position.set(1.09,.67,-.21);
     flash.seek(Math.max(.0,d));
-    flash.visible=d>=.0&&d<3.6;
+    flash.visible=d>=.0&&d<4.6;
     burst.position.set(-.717,.36,-.36);
     burst.seek(Math.max(.0,d-.39));
-    burst.visible=d>=.39&&d<3.99;
-    cabin.position.set(-.67,.05,.31);
-    const front=(.1+.9*smooth(.46,1.29,d))*heat;
-    cabin.scale.setScalar(Math.max(.001,front));
-    cabin.visible=d>.39&&front>.02;
-    cabin.seek(t);
+    burst.visible=d>=.39&&d<6.19;
+    const take=smooth(.30,1.5,d)*heat,wane=1-.35*smooth(3.6,7,d);
+    blaze.visible=take>.01;blaze.seek(t);
+    blaze.position.set(.12,.10,-.30*smooth(0,1.2,d));
+    blaze.uniforms.progress.value=take;
+    blaze.uniforms.climb.value=.8+7.2*(1-Math.exp(-.62*Math.max(0,d-.3)));
+    blaze.uniforms.bed.value.set(1.25-1.45*smooth(.3,1.6,d),.35+1.25*smooth(.3,1.8,d),.58+.24*take,(1.25+1.05*take)*wane);
     for(let i=0;i<embers.length;i++){
       const f=embers[i],a=d-.67-i*.12;
       f.visible=a>0&&heat>.02&&s.debris;

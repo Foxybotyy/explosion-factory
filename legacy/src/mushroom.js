@@ -1,28 +1,28 @@
-// An expanding fireball unrolls into a mushroom cap. A separately advected
-// plume feeds its underside, while cooler ground dust spreads radially.
-// All lengths are dimensionless coordinates in the artist's emitter box.
-export const mushroomGLSL = /* glsl */ `
+export const mushroomGLSL = `
 #if MODE == NUCLEAR
-uniform vec4 cloud;       // centre height, expansion, roll-in, life
-uniform vec4 cloudShape;  // cap width, stem width, condensation, opening flash
+uniform vec4 cloud;
+uniform vec4 cloudShape;
 Medium mushroom(vec3 p) {
+  scatter=vec3(0.);smokeNormal=vec3(0.,1.,0.);
   float rise=cloud.x, size=cloud.y, roll=cloud.z;
   float wide=mix(1.,cloudShape.x,roll);
   float y=p.y;
-  p.x-=wind*y*.67;
+  p.xz-=windDir*wind*y*.67;
   float r=length(p.xz);
   float rr=r/(size*wide);
   float hh=(y-rise)*1.405/size;
   float axis=sat(y/rise);
   float dustRadius=.04+1.28*(1.-exp(-.815*t));
-  float stemRadius=(.187+.462*sq(1.-axis)+.083*ss(.6,.91,axis))*cloudShape.y;
+  float stemTop=rise*ss(.12,2.0,t);
+  float stemRadius=(.128+.40*pow(1.-axis,3.)+.115*ss(.62,1.,axis))*cloudShape.y;
   stemRadius*=size;
   float capHeight=1.07-.508*roll;
   float outer=length(vec2(rr,hh/capHeight));
   bool cap=outer<1.43 && abs(hh)<1.37*capHeight;
   bool stem=(y<rise+.11 && r<stemRadius+.23 && t>.14);
   bool dust=(y<.26 && r<dustRadius+.35);
-  bool mist=cloudShape.z>.5 && t>.76 && t<5.45 && rr>.66 && rr<1.61 && hh>-.57 && hh<-.09;
+  float halo=length(vec2(rr,hh*.86));
+  bool mist=cloudShape.z>.5 && t>.42 && t<2.7 && halo>.95 && halo<1.62 && hh>-.62;
   if(!(cap||stem||dust||mist))return Medium(vec3(0.),0.);
 
   float detailLevel=ss(34.,144.,steps);
@@ -33,8 +33,6 @@ Medium mushroom(vec3 p) {
   float k=0.;
   vec3 outputLight=vec3(0.);
   vec3 amber=mix(base,sqrt(base),.31);
-  // Radial circulation takes dark material up the rim and lets hotter
-  // pockets break through at several scales on the top of the cloud.
   if(cap||stem){
     vec3 q=vec3(p.x/(size*wide),hh,p.z/(size*wide));
     float crown=(1.-length(vec3(q.x,q.y/capHeight,q.z)))*capHeight;
@@ -44,7 +42,7 @@ Medium mushroom(vec3 p) {
     float rimLobes=ss(.26,.71,rr)*fall(.99,1.32,rr);
     crown+=rough*roll*rimLobes*(.178*swell.w+.083*swell.x);
     float flutes=rough*field(vec3(p.x*7.31,y*2.76-t*.73,p.z*7.31)).a;
-    float column=(stemRadius-r+.092*flutes)/size-2.6*max(.0,y-rise);
+    float column=(stemRadius-r+.12*flutes)/size-2.6*max(.0,y-stemTop);
     float feed=ss(.10,.71,t);
     column-=(1.-feed)*.56;
     float cloudSide=ss(-.14,.14,crown-column);
@@ -58,7 +56,6 @@ Medium mushroom(vec3 p) {
       vec3 drift=vec3(.096*t,-.226*t,.042*t);
       vec3 advected=flowCap*4.37+drift;
       vec3 trunk=vec3(p.x*5.13,(y-rise)*6.26-.31*t,p.z*5.13);
-      // Blend the two fields only along their neck, avoiding a texture seam.
       vec3 coord=mix(trunk,advected,ss(-.96,-.198,hh));
       vec4 n1=field(coord*.684+vec3(2.1,4.,7.33));
       vec4 n2=field(twist*(coord*2.116+n1.xyz));
@@ -83,23 +80,25 @@ Medium mushroom(vec3 p) {
         float exposed=exp2(-6.*max(.0,f));
         float cracks=.44*n1.x+.32*n2.z+.19*n1.y-.66*scallops-.25*c.w-.16*d.w+.154*fine*detailLevel;
         float core=.48*max(.0,largeScale)+.71*f;
-        float heightHeat=cloudSide*(.215+.204*q.y-.115*rr)+.036*(1.-cloudSide);
+        float under=roll*ss(.16,-.42,hh)*ss(.16,.42,rr)*fall(.86,1.10,rr);
+        float heightHeat=cloudSide*(.215+.204*q.y*(1.-1.9*roll)-.115*rr+.42*under)-.95*(1.-cloudSide)*ss(.2,.9,t);
         float heat=.022+1.09*ignition+heightHeat+.345*fall(1.52,5.47,t)+core+1.32*rough*cracks;
-        heat+=.071*ss(.15,.57,q.y)*cloudSide+.128*(1.-cloudSide)*fall(.0,.44,y);
+        heat+=.071*ss(.15,.57,q.y)*cloudSide*(1.-roll);
         heat-=.31*ss(3.23,6.09,t);
         float hot=ss(.196,.937,heat)*cooling;
         float fire=ss(.261,.589,heat)*cooling;
         float detail=.78+.57*a.w+.46*b.w+.33*c.w+.18*d.w;
-        vec3 shadow=vec3(.0064,.0056,.0083);
-        vec3 sky=mix(shadow,vec3(.114,.128,.152),(.122+.878*skyLight)*exposed*exposed*detail*detail);
-        float wrap=exp2(-abs(f)*5.)*(.4+.7*detail);
-        float rim=.012+.113*ss(.0,.84,heat)+.051*facing+.32*max(0.,heat-.34);
-        vec3 soot=sky*mix(vec3(1.),vec3(1.14,.80,.58),min(1.,light))+light*mix(base,amber,.446)*wrap*rim*(.49+.77*detail);
-        vec3 firelight=radiation(hot)*(.31+1.49*hot+3.62*ignition);
-        firelight+=vec3(1.,.89,.59)*exp(-6.2*t)*12.*cloudShape.w;
+        vec3 ash=mix(vec3(.215,.125,.088),vec3(.30,.235,.195),ss(1.2,3.2,t));
+        ash=mix(ash,vec3(.60,.585,.575),ss(2.6,6.4,t+1.5*q.y));
+        ash=mix(vec3(.27,.195,.140),ash,cloudSide);
+        ash*=(.40+.74*detail*exposed)*mix(.86,1.08,skyLight);
+        vec3 firelight=flameColor(hot)*(.50+.62*detail)*(1.+2.2*ignition);
+        firelight+=vec3(1.,.86,.58)*exp(-6.2*t)*12.*cloudShape.w;
         float optical=density*mix(smoke*43.,21.,fire)/max(.124,size);
         k+=optical;
-        outputLight+=optical*mix(soot,firelight*power*entry,fire);
+        outputLight+=optical*fire*firelight*power*entry;
+        scatter+=optical*(1.-fire)*ash;
+        smokeNormal=normal;
       }
     }
   }
@@ -123,33 +122,35 @@ Medium mushroom(vec3 p) {
     float rim=ss(-.47,.82,dot(nor,normalize(vec3(-p.x,.76,-p.z))));
     float cavity=exp2(-19.*max(.0,bank+n))*(.65+.51*particle.w+.43*b.w+.29*c.w);
     float glowDust=.083+1.34*exp2(-4.31*r)+1.68*exp(-t*2.07);
-    vec3 lightDust=vec3(.009,.007,.009)+vec3(.056,.048,.048)*cavity*(.26+.74*rim);
-    lightDust+=light*glowDust*(.151+1.51*rim)*cavity*amber;
-    lightDust+=light*base*.191*exp2(-y*66.);
-    outputLight+=dustK*lightDust;
+    vec3 soil=mix(vec3(.33,.215,.145),vec3(.40,.31,.235),ss(1.5,6.,t))*(.42+.80*cavity);
+    scatter+=dustK*soil;
+    smokeNormal=normalize(mix(smokeNormal,nor,dustK/max(.001,k+dustK)));
+    outputLight+=dustK*soil*light*amber*(.10+.62*exp2(-3.4*r)+1.5*exp(-t*2.07))*rim;
     k+=dustK;
     float hem=exp2(-y*39.-abs(r-dustRadius)*6.)*fall(.0,.33,r-dustRadius);
     float floating=hem*smoke*ss(.0,.64,t)*6.1*fall(3.74,8.95,t);
     k+=floating;
-    outputLight+=floating*(vec3(.058,.039,.029)+light*amber*.194);
+    scatter+=floating*vec3(.36,.27,.20);
+    outputLight+=floating*light*amber*.06;
   }
 
   if(mist){
-    // A thin broken collar. Flatten its cross-section and soften its edges
-    // with a slower low-frequency field, independent of the rolling cap.
-    float radius=.89+.112*t;
+    float radius=1.02+.20*t;
+    float open=ss(.85,1.9,t);
     vec3 at=vec3(p.x*3.81,y*11.83,p.z*3.81);
     vec4 n=field(at-vec3(.0,.37*t,.0));
     vec4 grain=field(at*3.76+n.xyz);
-    float belt=hh+.281+.082*(rr-1.)+.193*sq(rr-.88);
-    belt+=rough*(n.y*.084+grain.x*.04);
-    float profile=exp2(-sq(belt*(38.+18.*n.w))-sq((rr-radius+.14*n.x)*4.68));
-    float phase=ss(.76,1.87,t)*fall(2.86,5.31,t);
-    float cloudK=profile*max(.0,.86+3.7*n.z+2.1*grain.z)*phase*2.27*smoke*fall(1.42,1.608,rr);
-    outputLight+=cloudK*(vec3(.268,.201,.173)+light*amber*.53);
+    float belt=(halo-radius+rough*(.05*n.x+.02*grain.x))*mix(13.,17.,open);
+    float crownGone=fall(mix(1.25,-.10,open),mix(1.65,.16,open),hh+.16*n.y);
+    float foot=ss(-.60,-.22,hh+.1*n.w);
+    float phase=ss(.42,.66,t)*fall(1.7,2.65,t);
+    float cloudK=exp2(-sq(belt))*crownGone*foot*max(.0,.72+1.5*n.z+1.1*grain.z)*phase*2.5*smoke*fall(1.46,1.62,halo);
+    scatter+=cloudK*vec3(.86,.84,.82);
+    outputLight+=cloudK*light*amber*.30;
     k+=cloudK;
   }
   float fade=cloud.w*cloud.w*mix(cloudShape.w,1.,ss(.0,.32,t));
+  scatter*=fade;
   return Medium(outputLight*fade,k*fade);
 }
 #endif

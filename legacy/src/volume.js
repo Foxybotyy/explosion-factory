@@ -1,12 +1,13 @@
 import {mushroomGLSL} from './mushroom.js';
-// Camera rays and extinction are evaluated in emitter space. An effect can
-// be parented to any translated, rotated or nonuniformly scaled object.
-export const vertexShader = /* glsl */ `
+import {litGLSL,burstGLSL} from './burst.js';
+import {chargeGLSL} from './charge.js';
+import {fireballGLSL} from './fireball.js';
+import {surroundGLSL} from './surround.js';
+export const vertexShader = `
 varying vec3 vSurface, vEye;
 varying vec4 vClip;
 void main() {
   vSurface=position;
-  // Orthographic rays start at the corresponding point on the view plane.
   if(isOrthographic){
     vec4 view=modelViewMatrix*vec4(position,1.);
     vEye=(inverse(modelViewMatrix)*vec4(view.xy,0.,1.)).xyz;
@@ -17,7 +18,7 @@ void main() {
   gl_Position=vClip;
 }`;
 
-export const depthChunk = /* glsl */ `
+export const depthChunk = `
 uniform sampler2D sceneDepth;
 uniform bool useDepth;
 uniform float zNear, zFar;
@@ -34,12 +35,12 @@ vec2 screenUV() {
 }
 `;
 
-export const fragmentShader = /* glsl */ `
+export const fragmentShader = `
 precision highp sampler3D;
 uniform sampler3D flow;
 uniform sampler2D sceneColor;
 uniform bool useColor, directDisplay;
-uniform float t,wind,rough,smoke,power,steps,seed,haze;
+uniform float t,wind,rough,smoke,power,steps,seed,haze,puff;
 uniform vec3 tint,halfBox;
 varying vec3 vSurface, vEye;
 ${depthChunk}
@@ -56,26 +57,23 @@ float ss(float a, float b, float x){return smoothstep(a,b,x);}
 float fall(float a, float b, float x){return 1.-smoothstep(a,b,x);}
 mat2 rot(float r){float s=sin(r), c=cos(r);return mat2(c,-s,s,c);}
 vec4 field(vec3 p){return texture(flow,p*.0625+fract(vec3(.41421356,.73205081,.61803399)*seed))-.5;}
-// Orthogonal octave rotation breaks up axis alignment.
 const mat3 twist=mat3(.00, .80, .60, -.80, .36,-.48, -.60,-.48, .64);
 struct Medium {
   vec3 emission;
   float extinction;
 };
 vec3 base;
-// The lower end of the ramp is saturated fuel, the middle is luminous gas,
-// and the highest temperatures desaturate toward an incandescent core.
 vec3 radiation(float h) {
   h=sat(h);
   float h2=h*h;
-  vec3 deep=base*base;
+  vec3 deep=.92*pow(base,vec3(1.32));
   vec3 amber=mix(deep,base,ss(.02,.54,h));
   return (.24+1.9*h+2.2*h2)*amber+sqrt(base)*h2*h*1.33+vec3(1.,.71,.29)*h2*h2*h2*1.4;
 }
 
+${surroundGLSL}
+${litGLSL}
 #if MODE == CAMP || MODE == WISP || MODE == FRONT
-// Approximate the integrated luminous thickness between two samples
-// rather than missing a thin sheet when a ray crosses it in one step.
 float ribbon(float x, float y, float sharp){
   x*=sharp; y*=sharp;
   float u=x*inversesqrt(1.+x*x), v=y*inversesqrt(1.+y*y);
@@ -84,7 +82,11 @@ float ribbon(float x, float y, float sharp){
 }
 Medium flame(vec3 p,inout float previous){
   float y=p.y;
-  p.x-=wind*y;
+  p.xz-=windDir*wind*y;
+  float shed=6.2832*(puff*t-.92*y);
+  float neck=sin(shed+.6*sin(shed*.31)),lively=ss(.06,.55,y)*rough;
+  p.xz*=1.+.13*neck*lively;
+  p.y=y=y*(1.+.085*sin(6.2832*puff*t+1.1));
   float band=fall(.93,1.14,length(p.xz));
   if (band<.001) {previous=-.55;return Medium(vec3(0.),0.);}
   float h=y;
@@ -96,7 +98,6 @@ Medium flame(vec3 p,inout float previous){
     p.xz=rot(2.8*y-t*.86)*p.xz;
     p.xz+=vec2(sin(y*7.-t*1.6),cos(y*7.-t*1.6))*.16*y;
   #endif
-  // Advect the warping field, then shear the fine channels more quickly.
   vec3 a=vec3(p.x*spread*1.92,y*3.55-t*2.07,p.z*(spread*.84+.16)*1.92);
   vec4 drift=field(a+vec3(1.,2.,4.));
   vec3 b=vec3(p.x*spread*3.55,y*5.25-t*3.54,p.z*(spread*.84+.16)*3.55);
@@ -108,7 +109,6 @@ Medium flame(vec3 p,inout float previous){
   vec2 offset=(drift.xz*.78+curl.xz*.54+small.xz*.13);
   vec2 q=p.xz+offset*rough*(.36+.93*h);
   #if MODE!=WISP
-    // Shorter eddies form at the interface between rising gas and air.
     vec4 torn=field(twist*(b*9.4+small.xyz*2.+curl.xyz*3.+ripple.xyz*1.6));
     q+=rough*(.19+.88*h)*(.073*ripple.xz+.031*torn.xz+.093*small.xz);
     h+=rough*y*(.18*curl.z+.16*small.y+.05*ripple.x);
@@ -117,7 +117,6 @@ Medium flame(vec3 p,inout float previous){
   float mask=1.;
   float fuel;
   #if MODE == FRONT
-    // A broken arc of burning fuel with forward jumps and a deeper return.
     vec2 bed=p.xz+offset*rough*(.13+.62*h);
     float depth=bed.y+.15*sin(5.31*bed.x+.2)+.172*cos(7.4*bed.x+.63)-.23*sq(bed.x);
     float tongue=.14*cos(bed.x*18.+h*2.8-t*.75)+.069*sin(31.*bed.y+t);
@@ -126,7 +125,10 @@ Medium flame(vec3 p,inout float previous){
     float spot=.397-min(length(bed-vec2(.31,.38)),length(bed-vec2(-.46,.28)))*1.44-h*.49;
     mask=fall(.79,1.03,abs(p.x));
     r=1.27*min(abs(depth),abs(depth+.42));
-    fuel=max(mainFront,max(back,spot))+.13*drift.x;
+    float patchy=field(vec3(bed.x*3.1+.12*t,.4,seed*.1+1.7)).w+.55*field(vec3(bed.x*8.3,t*.5,2.2)).w;
+    mainFront+=.62*patchy-.06*ss(.1,.6,y)+.05;
+    back=back-.17+.45*field(vec3(bed.x*5.,bed.y*5.,.3+t*.12)).w;
+    fuel=max(mainFront,max(back,spot-.10))+.13*drift.x;
   #elif MODE == WISP
     float arms=min(length(q-vec2(.38,.0)),length(q+vec2(.38,.0)));
     fuel=.61-.60*r-.66*h-.62*arms;
@@ -148,7 +150,7 @@ Medium flame(vec3 p,inout float previous){
   float sheet=ribbon(f,previous,23.);
   float line=ribbon(f,previous,53.);previous=f;
   float hot=sat(.56+f*.92-.47*h+.50*curl.y+.17*small.y);
-  vec3 emit=radiation(hot)*body*(.21+.56*hot)*(.31+mixFlame);
+  vec3 emit=radiation(hot)*body*(.21+.56*hot)*(.31+mixFlame)*1.12;
   emit+=radiation(sat(hot+.06))*(1.6*sheet+4.6*line)*(.2+1.97*mixFlame);
   #if MODE!=WISP
     float breakup=ss(-.26,.38,small.z+.52*curl.x+.27*ripple.z+.08*torn.w);
@@ -158,30 +160,37 @@ Medium flame(vec3 p,inout float previous){
     emit*=mix(1.05,.25+1.33*breakup,.57+.39*edge);
     emit+=radiation(light)*core*(.75+8.2*breakup)*fall(.25,.84,y);
   #else
-    emit*=.51;
-    emit+=sqrt(base)*2.45*line;
-    emit+=base*exp2(-abs(f+.15)*9.)*.45;
+    emit*=.46;
+    float lean=fall(.05,.42,h+.25*curl.w);
+    emit=mix(emit,dot(emit,vec3(.34))*vec3(.10,.30,1.55),.80*lean);
+    emit+=mix(sqrt(base),vec3(.80,1.,.93),.45+.4*ss(.3,.9,h))*2.7*line*(1.-.5*lean);
+    emit+=mix(base,vec3(.12,.34,1.3),lean)*exp2(-abs(f+.15)*9.)*.42;
   #endif
-  float extinction=(body*1.08+sheet*.62)*flameFade*min(1.,power);
+  float extinction=(body*2.1+sheet*1.5)*flameFade*min(1.,power);
   float smokeMask=ss(.16,.59,h)*fall(1.07,1.77,h);
   float cloud=.47-r*.67+drift.y*.65+curl.w*.34+small.w*.17+crisp*.08;
   float ash=ss(.025,.59,cloud)*smokeMask*smoke*mask*fall(-.14,.08,f);
   #if MODE==FRONT
-    ash*=2.68;emit*=.81;
+    ash*=1.7;emit*=.84;
+  #endif
+  #if MODE!=WISP
+    emit*=mix(vec3(1.),vec3(1.,.74,.42),ss(.25,1.05,h));
   #endif
   #if MODE==CAMP
-    // Thin, hotter reaction zone peeling away from the bed of coals.
     float contour=exp2(-abs(f-.062)*55.)*ss(.0,.31,small.z+.55*curl.y);
     emit+=radiation(sat(.97-.68*y))*contour*2.3;
-    emit+=vec3(.09,.26,1.17)*line*fall(.07,.22,y)*1.53;
+    emit+=vec3(.09,.26,1.17)*line*fall(.03,.12,y)*.34;
     emit*=.88+.26*ss(.12,.47,y);
   #endif
-  vec3 grey=vec3(.049,.054,.065)*(.68+.85*drift.y+.3*h);
+  vec3 grey=vec3(.40,.405,.41);
   #if MODE==FRONT
-    grey=vec3(.035,.024,.027)*(.64+drift.y+.41*h);
+    grey=mix(vec3(.17,.150,.135),vec3(.30,.285,.27),ss(.4,1.5,h));
   #endif
-  grey+=base*power*exp2(-5.5*h)*(.50+.4*curl.y);
-  return Medium(band*(power*flameFade*emit+grey*ash),band*(extinction+ash));
+  grey*=.62+.95*drift.y+.8*curl.w;
+  scatter=band*ash*grey;
+  smokeNormal=normalize(vec3(p.x,.25,p.z)*.4+curl.xyz+.8*(small.xyz*twist));
+  vec3 lower=base*power*exp2(-5.5*h)*(.50+.4*curl.y);
+  return Medium(band*(power*flameFade*emit+lower*ash),band*(extinction+ash));
 }
 #endif
 
@@ -190,7 +199,8 @@ Medium candle(vec3 p){
   float y=p.y;
   float clock=t+seed*.037;
   float flick=sin(clock*3.7)+.42*sin(clock*7.1)+.25*sin(clock*13.);
-  p.x-=y*wind+1.03*rough*y*y*(flick+.42*sin(7.*y-t*4.));
+  p.xz-=windDir*y*wind;
+  p.x-=1.03*rough*y*y*(flick+.42*sin(7.*y-t*4.));
   p.z+=rough*y*.42*sin(6.*y-t*5.);
   float h=y*(1.-.19*flick*rough);
   float r=length(p.xz);
@@ -201,18 +211,21 @@ Medium candle(vec3 p){
   float flame=ss(-.015,.088,h)*fall(.88,1.015,h);
   float core=ss(.218,.452,h+r*.255+.016*flick);
   float dark=ss(.04,.22,r+.18*h);
+  float vapour=fall(.10,.34,r/max(.12,radius*1.5+.05)+.9*max(0.,h-.10))*ss(.0,.05,h)*fall(.24,.40,h);
   float blue=fall(.128,.374,h+r*.175);
   vec3 outLight=vec3(.044,.138,1.)*blue*(edge*1.87+.106*fill)*dark;
-  outLight+=radiation(.515+.37*core)*((.012+.90*core)*edge*2.4+fill*core*.49);
-  outLight+=vec3(1.86,.38,.045)*edge*ss(.13,.32,h)*fall(.27,.58,h)+vec3(1.3,1.02,.55)*core*fill*fall(.64,1.,h);
-  float alpha=flame*(.33*edge+fill*core*.92);
+  outLight*=1.-.55*vapour;
+  outLight+=(1.-.93*vapour)*radiation(.515+.37*core)*((.012+.90*core)*edge*2.4+fill*core*.49);
+  outLight+=(1.-.8*vapour)*vec3(1.86,.38,.045)*edge*ss(.13,.32,h)*fall(.27,.58,h)+vec3(1.3,1.02,.55)*core*fill*fall(.64,1.,h);
+  float alpha=flame*(.33*edge+fill*core*.92+1.5*vapour);
   float wisp=0.;
   if(smoke>.0){
     vec3 drift=field(vec3(p.x*3.,4.*p.y-2.3*t,p.z*3.)).xyz;
     float rr=length(p.xz+.24*drift.xz);
     wisp=smoke*ss(.60,.99,h)*fall(1.06,1.7,h)*fall(.02,.255,rr);
   }
-  return Medium(outLight*flame*power*.76+vec3(.09,.098,.11)*wisp,alpha*min(1.,power)+wisp);
+  scatter=vec3(.52)*wisp;smokeNormal=vec3(0.,1.,0.);
+  return Medium(outLight*flame*power*.76,alpha*min(1.,power)+wisp);
 }
 #endif
 
@@ -220,8 +233,6 @@ Medium candle(vec3 p){
 Medium jet(vec3 p){
   float y=p.y;
   p.x-=wind*y;
-  // An ordered inner stream, oblique wave intersections and an entraining,
-  // increasingly turbulent outer layer. Coordinates follow the nozzle axis.
   vec3 q=vec3(p.x*5.6,3.7*y-10.3*t,p.z*5.6);
   vec4 a=field(q*.46);
   vec4 b=field(q+a.xyz*.91);
@@ -231,20 +242,20 @@ Medium jet(vec3 p){
   vec2 shear=rough*(.49*a.xz+.25*b.xz+.134*c.xz+.081*d.xz);
   float r=length(p.xz+shear*(.049+mixAir*.98));
   float f=rough*(.48*a.w+.31*b.w+.21*c.x+.161*d.w);
-  float axial=4.17*log(1.+1.26*y)+(.016+.116*mixAir)*f+.009*sin(t*23.);
+  float axial=5.6*y*(1.+.10*y)+(.010+.055*mixAir)*f+.006*sin(t*23.);
   float h=fract(axial);
   float edge=.91-.264*ss(.0,.22,y)+.21*y+.067*sin(6.283*axial)*fall(.0,.93,y);
   float dist=edge-r+(.08+1.22*mixAir)*f;
   float gas=ss(-.034,.093,dist);
   float flame=fall(.12,1.41,y+.26*mixAir*f);
-  float clear=fall(.0,1.05,y);
+  float clear=fall(.55,1.12,y);
   float strands=ss(-.11,.3,b.y+.62*c.w+.48*d.y);
   float filament=exp2(-sq((dist-.025)*(24.-12.*mixAir)));
   float slope=.66-.23*y;
   float cone=min(abs(r-h*slope),abs(r-(1.-h)*slope));
   float oblique=exp2(-sq(cone*(25.-13.*y)))*clear;
-  float disk=exp2(-sq((h-.519)*18.)-sq(4.24*r))*clear;
-  float core=exp2(-sq(r/(.14+.64*abs(h-.5)+.24*y)))*clear;
+  float disk=exp2(-sq((h-.519)*(15.-5.*y))-sq((4.6+1.6*y)*r))*clear;
+  float core=exp2(-sq(r/(.10+.50*abs(h-.5)+.06*y)))*clear;
   vec3 ion=mix(base,vec3(.14,.49,1.),.37);
   vec3 violet=mix(base,vec3(.59,.061,.54),.49);
   vec3 radiant=mix(ion,vec3(1.,.97,.96),.76);
@@ -254,22 +265,22 @@ Medium jet(vec3 p){
   emit+=(violet*filament*2.18+ion*gas*.79)*(.31+strands);
   emit+=vec3(1.,.48,.29)*exp2(-sq((dist+.054)*21.))*(.08+1.64*strands)*(.36+mixAir);
   emit+=radiant*gas*exp(-21.*y)*2.51;
-  // Shredded filaments in the entrainment layer. Preserve a visibly
-  // transparent gap between the high pressure bands near the throat.
   float stream=field(vec3(q.x*7.,q.y*1.48,q.z*7.)+c.xyz*3.42+b.xyz*4.73).x;
   float wisps=ss(.19,.61,.6*c.x+.65*b.y+.51*d.z+.51*stream);
   float rim=exp2(-sq((dist+.031)*(12.-mixAir*5.)));
-  emit*=vec3(.47,.63,.89)*(.37+.54*strands+.48*wisps);
+  emit*=vec3(.38,.60,1.02)*(.37+.54*strands+.48*wisps);
   emit+=vec3(.47,.81,1.)*oblique*1.06;
-  emit+=vec3(1.,.55,.27)*rim*wisps*(2.71+mixAir*9.47);
+  emit+=vec3(.86,.92,1.)*disk*9.*exp(-.7*y)+vec3(.42,.50,1.)*core*.9;
+  emit+=vec3(1.,.55,.27)*rim*wisps*(1.2+mixAir*6.2);
   emit+=radiant*gas*exp(-16.*y)*.74;
   emit+=vec3(.64,.37,.85)*gas*mixAir*wisps*2.41;
   float exhaust=smoke*gas*ss(.32,.91,y)*fall(1.14,1.75,y);
-  return Medium(power*emit*flame*.32+vec3(.155,.174,.218)*exhaust,gas*flame*.18*min(1.,power)+exhaust);
+  scatter=vec3(.55,.57,.60)*exhaust;smokeNormal=normalize(vec3(p.x,.1,p.z)+b.xyz);
+  return Medium(power*emit*flame*.32,gas*flame*.18*min(1.,power)+exhaust);
 }
 #endif
 
-#if MODE == BLAST || MODE == NUCLEAR
+#if MODE == BLAST || MODE == NUCLEAR || defined(COLUMN)
 uniform sampler3D cells;
 vec4 blob(vec3 p){return texture(cells,p*.125+fract(vec3(.41421356,.73205081,.61803399)*seed))-.5;}
 float joinD(float a,float b,float k) {
@@ -277,87 +288,22 @@ float joinD(float a,float b,float k) {
   return max(a,b)+h*h*k*.25;
 }
 #endif
-${mushroomGLSL}
 #if MODE == BLAST
-// Rising hot gas rolls out around a cooler stem. The cellular texture stores
-// distance to a seed and a normal proxy for directional sky illumination.
-Medium burst(vec3 p,float expansion,float age) {
-  float lift=.412*expansion+.51*age;
-  p.x-=wind*age*(.22+p.y);
-  vec3 q=vec3(p.x,(p.y-lift)*1.53,p.z)/expansion;
-  float r=length(q.xz);
-  float trail=0.;
-  if(age>.23 && p.y<.92 && r<1.08){
-    vec4 liftNoise=field(vec3(p.x*3.,p.y*3.7-t*1.12,p.z*3.));
-    float radius=length(p.xz+liftNoise.xz*.31);
-    float fine=field(p*7.+liftNoise.xyz-vec3(.0,t*2.45,.0)).x;
-    float deficit=.38-radius+.44*liftNoise.y+.23*fine+.24*p.y;
-    trail=ss(-.06,.43,deficit)*ss(.231,.51,age)*fall(.57,1.,age)*fall(.64,.9,p.y)*smoke;
-  }
-  Medium wake=Medium(trail*(vec3(.024,.023,.029)+base*power*.038*exp2(-p.y*6.)),trail*1.75);
-  if(r>1.51 || q.y>1.64) return Medium(vec3(0.),0.);
-  float a=.16+.92*(1.-exp(-.81*t));
-  float roll=a*ss(.0,.65,r)*fall(.78,1.86,r);
-  vec2 section=rot(roll)*vec2(r-.51,q.y-.08);
-  float cr=.51+section.x;
-  vec3 w=vec3(q.xz*cr/max(.001,r),section.y);
-  vec3 core=mix(q,vec3(w.x,w.z,w.y),.48);
-  vec3 v=core*3.24-vec3(.16*t,.44*t,-.24*t);
-  vec4 large=field(v*.81+vec3(.1,3.12,1.37));
-  vec4 mid=field(v*1.71+large.xyz*1.1);
-  vec3 n=v+(large.xyz*.89+mid.xyz*.41)*rough;
-  vec4 one=blob(n+vec3(1.,3.,6.));
-  vec4 two=blob(twist*n*2.78+vec3(.46*t,2.,1.));
-  // Reduce sub-voxel fuel noise at smaller sample budgets.
-  float resolved=ss(36.,136.,steps);
-  vec4 small=blob(n*5.68+mid.xyz*.83)*mix(.50,1.,resolved);
-  float detail=field(n*14.+small.xyz*.31).a*mix(.24,1.,resolved);
-  float rack=large.w*.25+mid.w*.134;
-  float textureD=one.w*.4+two.w*.24+small.w*.133+detail*.06;
-  float crown=.949-length(q*vec3(1.,1.11,1.));
-  float cluster=.492-length(q-vec3(-.28,.458,.14));
-  cluster=joinD(cluster,.387-length(q-vec3(.44,.385,.24)),.12);
-  cluster=joinD(cluster,.383-length(q-vec3(.09,.277,.608)),.09);
-  cluster=joinD(cluster,.453-length(q-vec3(-.479,.22,-.332)),.12);
-  vec3 lobe=q+rough*(.17*large.xyz+.061*mid.xyz);
-  cluster=joinD(cluster,.341-length(lobe-vec3(.77,.16,-.29)),.14);
-  cluster=joinD(cluster,.357-length(lobe-vec3(-.76,-.17,.37)),.106);
-  cluster=joinD(cluster,.314-length(lobe-vec3(.18,.59,-.45)),.117);
-  float f=joinD(crown,cluster,.101)+rough*(rack*.97+textureD*1.03);
-  float dust= .287-length(vec2(r-.974,(p.y-.081*expansion)*2.5/expansion));
-  dust+=rough*(.74*textureD+.9*rack)-.37*age;
-  float skirt=ss(.0,.18,dust)*fall(.16,.63,age);
-  if(f<-.062&&skirt<=0.)return wake;
-  float density=ss(-.031,.083,f+(.20*detail-.10)*ss(.34,.89,age));
-  float fuel=rough*(large.y*.48+mid.x*.42-textureD*1.23-.40*small.w+.24*detail-.13*two.w);
-  float temperature=.709-.939*t-.105*q.y+.98*max(0.,f)+fuel*1.47;
-  float h=ss(-.045,.74,temperature)*fall(.80,1.7,t);
-  float flame=ss(-.07,.366,temperature)*fall(.83,1.83,t);
-  vec3 normal=normalize(.609*q+.69*one.xyz+.39*two.xyz+.29*small.xyz);
-  float cloudLight=ss(-.21,1.,dot(normal,normalize(vec3(-.53,.77,-.28))));
-  float shade=exp2(-max(.0,f)*8.)*(.56+.44*ss(-.21,.27,textureD));
-  vec3 sky=mix(vec3(.003,.004,.006),vec3(.103,.12,.16),cloudLight*shade);
-  vec3 internal=mix(base*base,base,.43)*exp2(-3.7*max(t-.31,0.)-1.81*abs(q.y));
-  vec3 soot=sky+internal*power*(.043+.29*flame+.168*max(.0,-normal.y));
-  vec3 gas=power*radiation(h)*(.215+1.65*h+3.8*exp2(-10.*t));
-  gas+=vec3(1.,.64,.34)*exp2(-9.*t)*ss(.49,.94,h)*7.;
-  gas*=.99+.24*detail*resolved;
-  float extinction=density*mix(smoke*26.,9.6,flame);
-  vec3 emission=mix(soot,gas,flame)*extinction;
-  float dustExt=skirt*smoke*5.75;
-  vec3 dustColor=sky+internal*power*(.082+1.4*flame);
-  emission+=dustExt*dustColor;
-  extinction+=dustExt;
-  float fade=pow(fall(.28,1.,age),3.01);
-  return Medium(emission*fade+wake.emission,extinction*fade+wake.extinction);
-}
+float blastRadius(){return .05+.82*(1.-exp(-5.6*t))+.50*(1.-exp(-.62*t))+.045*t;}
+float blastLift(float expansion){return .42*expansion+.56*(1.-exp(-.46*t));}
+#endif
+${mushroomGLSL}
+${burstGLSL}
+${chargeGLSL}
+${fireballGLSL}
+#ifdef VOXEL
+uniform vec3 grid;
+uniform float layer;
 #endif
 
-
-
 void main() {
+  #ifndef VOXEL
   vec3 dir=normalize(vSurface-vEye);
-  // Use a nonzero divisor for rays exactly parallel to a box face.
   vec3 inv=1./(sign(dir)*max(abs(dir),vec3(.000001))+vec3(equal(dir,vec3(0.)))*.000001);
   vec3 low=(vec3(-halfBox.x,0.,-halfBox.z)-vEye)*inv;
   vec3 high=(vec3(halfBox.x,2.*halfBox.y,halfBox.z)-vEye)*inv;
@@ -370,41 +316,81 @@ void main() {
   vec3 dirPlanar=vec3(dir.x,0.,dir.z);
   float mid=clamp(-dot(dirPlanar,vEye)/max(.0001,dot(dirPlanar,dirPlanar)),begin,finish);
   vec3 center=vEye+mid*dir;
-  float age=t/3.6;
-  float expansion=.048+.88*(1.-exp(-5.65*t))+.145*age;
+  #else
+  vec3 dir=vec3(0.);
+  #endif
+  #if MODE==BLAST
+    float age=t/life,expansion=blastRadius();
+  #endif
   base=tint/max(.001,max(tint.r,max(tint.g,tint.b)));
   float jitter=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
   float previous=-.55;
+  #ifndef VOXEL
   #if MODE==BLAST
-    jitter=.5+(jitter-.5)*(directDisplay?.102:mix(.129,.46,ss(80.,148.,steps)));
+    jitter=.5+(jitter-.5)*(directDisplay?.102:mix(.36,.52,ss(64.,148.,steps)));
   #elif MODE==NUCLEAR
     jitter=.5+(jitter-.5)*mix(.056,.31,ss(36.,154.,steps));
   #else
     jitter=.41+jitter*.18;
   #endif
-  // A moving sphere bounds the expanding cloud. Restrict march samples to
-  // its occupied interval for sub-frame sparks and compact explosions.
   #if MODE==BLAST
-    vec3 shift=vec3(wind*age*(.22+.412*expansion+.51*age),.412*expansion+.51*age,0.);
-    vec3 v=dir*vec3(1.,1.53,1.);
-    vec3 a0=(vEye-shift)*vec3(1.,1.53,1.);
-    float rad=expansion*1.56+age*.21;
+    float lift=blastLift(expansion);
+    float rad=max(expansion*1.44,.30+1.30*(1.-exp(-2.7*t)));
+    #if STYLE==1
+      rad=max(rad,1.62);
+    #endif
+    float top=max(lift+expansion*1.30,.42);
+    #if STYLE==1
+      top=.24+1.75*(1.-exp(-2.7*t));
+    #endif
+    #if STYLE==2
+      float shell=chargeRadius();
+      rad=max(shell*1.62,.2+1.5*(1.-exp(-6.2*t)));
+      top=max(chargeLift(shell)+shell*1.55,.44);
+    #endif
+    #if STYLE==3
+      float shell=tankRadius();
+      rad=max(shell*1.48,tankReach()*1.42);
+      top=max(tankLift(shell)+shell*1.42,.46);
+    #endif
+    float cut=(top-vEye.y)*inv.y;
+    if(dir.y>0.)finish=min(finish,cut);
+    else if(dir.y<0.)begin=max(begin,cut);
+    if(finish<=begin)discard;
+    vec2 lean=windDir*wind*age*.9;
+    vec2 v=dir.xz-lean*dir.y;
+    vec2 a0=vEye.xz-lean*vEye.y-windDir*wind*age*.35;
     float qa=dot(v,v),qb=dot(a0,v),qc=dot(a0,a0)-rad*rad;
     float disc=qb*qb-qa*qc;
     if(disc<0.)discard;
-    begin=max(begin,(-qb-sqrt(disc))/qa);
-    finish=min(finish,(-qb+sqrt(disc))/qa);
+    if(qa>.00001){
+      begin=max(begin,(-qb-sqrt(disc))/qa);
+      finish=min(finish,(-qb+sqrt(disc))/qa);
+    }
     if(finish<=begin)discard;
   #endif
+  #ifdef COLUMN
+    {
+      vec2 way=windDir*motion.z*wind*(1.+.16*source.w*.5);
+      float r0=source.x+source.y*2.2+.12,s0=motion.y*2.1+.30+.16*motion.z*wind*source.w*.5;
+      vec2 cv=dir.xz-way*dir.y,ca=vEye.xz-way*vEye.y;
+      float re=r0+s0*vEye.y,rd=s0*dir.y;
+      float qa=dot(cv,cv)-rd*rd,qb=dot(ca,cv)-re*rd,qc=dot(ca,ca)-re*re;
+      float disc=qb*qb-qa*qc;
+      if(qa>.0001){
+        if(disc<0.)discard;
+        begin=max(begin,(-qb-sqrt(disc))/qa);finish=min(finish,(-qb+sqrt(disc))/qa);
+        if(finish<=begin)discard;
+      }
+    }
+  #endif
   #if MODE==NUCLEAR
-    float roof=cloud.x+cloud.y*(.94-.33*cloud.z);
+    float roof=cloud.x+cloud.y*(.94-.33*cloud.z+.62*cloudShape.z*step(t,2.7));
     float top=(roof-vEye.y)*inv.y;
     if(dir.y>0.)finish=min(finish,top);
     else if(dir.y<0.)begin=max(begin,top);
     if(finish<=begin)discard;
-    // Skip empty depth before and after the column using a cylinder parallel
-    // to the wind. The ground dust and the cap share these bounds.
-    vec2 drift=vec2(.67*wind,0.);
+    vec2 drift=.67*windDir*wind;
     vec2 eye2=vEye.xz-drift*vEye.y;
     vec2 ray2=dir.xz-drift*dir.y;
     float radius=max(cloud.y*max(1.,cloudShape.x)*1.62,.08+1.63*(1.-exp(-t*1.09)));
@@ -420,40 +406,71 @@ void main() {
   #endif
   float ds=(finish-begin)/steps;
   vec3 p=vEye+dir*(begin+ds*jitter);
+  #else
+    float ds=1.;
+    vec3 p=gridLow+gridSize*vec3(gl_FragCoord.xy,layer+.5)/grid;
+    vec4 voxel=vec4(0.);
+  #endif
   vec3 color=vec3(0.);
   float trans=1.;
   for(int i=0;i<160;i++,p+=dir*ds) {
     if(float(i)>=steps || trans<.005)break;
     Medium s;
+    scatter=vec3(0.);smokeNormal=vec3(0.,1.,0.);
+    vec3 at=p;
+    float open=yieldTo(at);
     #if MODE==BLAST
-      s=burst(p,expansion,age);
+      #if STYLE==1
+        s=impact(at,expansion,age);
+      #elif STYLE==2
+        s=charge(at,age);
+      #elif STYLE==3
+        s=fireball(at,age);
+      #else
+        s=burst(at,expansion,age);
+      #endif
     #elif MODE==NUCLEAR
-      s=mushroom(p);
+      s=mushroom(at);
     #elif MODE==WICK
-      s=candle(p);
+      s=candle(at);
     #elif MODE==PLUME
-      s=jet(p);
+      s=jet(at);
     #else
-      s=flame(p,previous);
+      s=flame(at,previous);
     #endif
+    s.extinction*=open;s.emission*=open;scatter*=open;
+    float raw=s.extinction;
     #if MODE==NUCLEAR
       float fade=fall(1.51,1.748,abs(p.z))*fall(1.86,2.096,abs(p.x))*fall(1.64,1.875,p.y);
+    #elif MODE==BLAST
+      float fade=fall(halfBox.z*.86,halfBox.z,abs(p.z))*fall(halfBox.x*.86,halfBox.x,abs(p.x))*fall(halfBox.y*1.78,halfBox.y*2.,p.y);
+    #elif defined(COLUMN)
+      float fade=fall(halfBox.x*.84,halfBox.x,abs(p.x))*fall(halfBox.z*.84,halfBox.z,abs(p.z));
     #else
       float fade=fall(1.04,1.275,abs(p.z))*fall(1.31,1.64,abs(p.x))*fall(1.43,1.795,p.y);
     #endif
     float delta=ds*fade;
+    #ifdef VOXEL
+      voxel=vec4(s.extinction,max(s.emission.r,max(s.emission.g,s.emission.b)),0.,1.)*vec4(vec2(fade),1.,1.);
+      break;
+    #endif
+    #ifndef VOXEL
+      if(raw>.0005)s.emission+=scatter*(s.extinction/raw)*smokeLight(p,dir);
+    #endif
     float tau=delta*s.extinction;
     float pass=exp(-tau);
     color+=trans*s.emission*(tau>.0001 ? (1.-pass)/max(.00001,s.extinction):delta);
     trans*=pass;
   }
-  // Apply an offset in the opaque background only. It vanishes smoothly
-  // at the volume boundaries and never displaces foreground geometry.
+  #ifdef VOXEL
+  gl_FragColor=min(voxel,vec4(4000.));
+  #else
   vec3 offset=vec3(0.);
+  #ifndef COLUMN
   if(useColor && haze>.0 && power>.0) {
     float y=center.y;
     float strength=ss(0.,.33,y)*fall(1.0,1.76,y);
-    float r=length(center.xz-vec2(wind*y,0.));
+    float r=length(center.xz-windDir*wind*y);
     strength*=fall(.17,1.06,r);
     #if MODE==BLAST
       strength=fall(.45,1.45,length(center*vec3(1.,1.32,1.)))*fall(.11,1.31,t);
@@ -465,12 +482,16 @@ void main() {
     vec2 shift=wave*strength*.012*haze*min(1.,power)*ss(.0,.4,finish-begin);
     vec2 other=clamp(uv+shift,0.,1.);
     if(!useDepth || depthAt(other)>begin*surfaceDepth()/length(vSurface-vEye))
-      offset=trans*(texture2D(sceneColor,other).rgb-texture2D(sceneColor,uv).rgb);
+    {
+      vec3 still=texture2D(sceneColor,uv).rgb;
+      offset=trans*max(texture2D(sceneColor,other).rgb-still,-.22*still);
+    }
   }
+  #endif
   float alpha=1.-trans;
+  float mist=fogAt(surfaceDepth()*.5*(begin+finish)/length(vSurface-vEye));
+  color=mix(color,fogColor*alpha,mist);offset*=1.-mist;
   if(alpha<.0004 && dot(abs(color)+abs(offset),vec3(1.))<.0007)discard;
-  // HDR passes blend premultiplied radiance. Direct rendering also works
-  // with the host's tone mapper and output transfer function.
   if (directDisplay) {
     alpha=max(alpha,ss(.0,.92,max(color.r,max(color.b,color.g))));
     gl_FragColor=vec4(color/max(.001,alpha),alpha);
@@ -480,4 +501,5 @@ void main() {
   } else {
     gl_FragColor=vec4(color+offset,alpha);
   }
+  #endif
 }`;

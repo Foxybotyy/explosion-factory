@@ -1,6 +1,3 @@
-// Deterministic VP8 + alpha WebM. Each color and alpha frame is encoded by
-// the browser's WebP codec as an independent keyframe. A separate BlockAdditional
-// makes the coverage plane available to WebM players that decode alpha.
 function join(parts){
   const out=new Uint8Array(parts.reduce((n,p)=>n+p.length,0));
   let i=0;for(const p of parts){out.set(p,i);i+=p.length}
@@ -33,8 +30,6 @@ async function vp8(canvas){
   }
   throw Error('This browser did not supply lossy WebP. Use a Chromium browser.');
 }
-// A WebP RGB encode would remap alpha to video levels (16...235).
-// Feed the original 0...255 coverage directly into VP8's luma plane.
 async function encodeAlpha(width,height,data){
  if(!globalThis.VideoEncoder)throw Error('Alpha WebM requires WebCodecs in a secure context. Open this file in Chrome or Edge.');
  const bytes=new Uint8Array(width*height*1.5);

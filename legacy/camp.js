@@ -3,7 +3,6 @@ import {mergeVertices} from 'three/addons/utils/BufferGeometryUtils.js';
 const tau=Math.PI*2;
 const {sin,cos,abs,pow}=Math;
 
-// Irregular rounded stones cut from a noisy superellipsoid.
 export function rock(random,detail=2,shape=.81) {
   const source=new T.IcosahedronGeometry(1,detail);
   source.deleteAttribute('uv');source.deleteAttribute('normal');
@@ -124,8 +123,6 @@ export function campfire(kit,fx){
     c+=flameColor*glow*tex.g*.041*(1.-smoothstep(.45,.99,length(W.xz)));
     gl_FragColor=vec4(c,1.);
   `);
-  // The top two pieces lean into the stack. End caps remain individual
-  // so their cut grain has a radial coordinate system.
   const beam=(from,to,r,seed)=>{
     const a=new T.Vector3(...from),b=new T.Vector3(...to),axis=b.clone().sub(a);
     const geo=splitLog(r,axis.length(),seed);

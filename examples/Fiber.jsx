@@ -3,7 +3,6 @@ import { Canvas } from '@react-three/fiber';
 import { BufferAttribute, Color, MathUtils } from 'three';
 import { CinderComposer, CinderEffect } from 'cinder-fire/react';
 
-// A static basalt basin. Keep the contact area flat for the crater.
 function shapeTerrain(geometry) {
   const p = geometry.attributes.position;
   const albedo = new Float32Array(p.count * 3);
@@ -27,13 +26,9 @@ function shapeTerrain(geometry) {
   geometry.computeVertexNormals();
 }
 
-// Render <MeteorDemo /> in a React 19 app with Three.js and Fiber 9 installed.
-// You can replace the preset name with a stable object imported from JSON.
-// Remove CinderComposer when your game already owns the postprocessing pass.
 export default function MeteorDemo() {
   const impact = useRef(null);
   function replay() {
-    // Audio is opt-in and starts on a user gesture.
     impact.current?.enableSound(true).play();
   }
 

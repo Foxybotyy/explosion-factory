@@ -1,7 +1,7 @@
-import { Group, type Camera, type Object3DEventMap, type Texture, type Vector3,
+import { Group, type Camera, type Object3D, type Object3DEventMap, type Texture, type Vector3,
   type WebGLRenderer, type WebGLRenderTarget } from 'three';
 import type { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
-import type { EffectOptions, FireEffect, Preset as ClassicName, SavedPreset } from './legacy/fire.js';
+import type { EffectOptions, FireEffect, Lighting, Obstacle, Surface, Preset as ClassicName, SavedPreset } from './legacy/fire.js';
 import { FireStage } from './legacy/stage.js';
 
 export * from './engine/world.js';
@@ -12,8 +12,8 @@ export { FireStage };
 export function finish(texture: Texture, second: Texture, exposure: number): FullScreenQuad;
 
 export type EffectName = ClassicName
-  | 'VolcanicEruption' | 'MeteorImpact' | 'Lightning' | 'FireTornado'
-  | 'VehicleExplosion';
+  | 'MeteorImpact' | 'Lightning' | 'FireTornado'
+  | 'VehicleExplosion' | 'HighExplosive' | 'FuelTanker';
 export type Quality = 'draft' | 'balanced' | 'high' | 'cinematic' | 'auto';
 
 export interface Settings {
@@ -21,6 +21,8 @@ export interface Settings {
   smoke: number;
   /** Horizontal drift in [-1, 1]. */
   wind: number;
+  /** World heading of the wind in radians. 0 blows along +X, π/2 along +Z. */
+  windDirection: number;
   /** Rain strength in [0, 1]. FireWorld renders precipitation separately. */
   rain: number;
   speed: number;
@@ -56,6 +58,8 @@ export interface Settings {
   condensation: boolean;
   shockwave: boolean;
   autoExposure: boolean;
+  /** What the blast stands on. It sets the amount and color of the dust. */
+  surface: Surface | 'auto';
 }
 
 type KeysOfType<T> = { [K in keyof Settings]: Settings[K] extends T ? K : never }[keyof Settings];
@@ -152,6 +156,10 @@ export class Effect extends Group<Object3DEventMap & { dispose: {}, impact: {poi
   configure(patch?: Partial<Settings>): this;
   setQuality(label: Quality): this;
   enableDebris(enabled?: boolean): this;
+  /** Override smoke lighting. Null follows the stage, then the scene's lights. */
+  setLighting(lighting?: Lighting | null): this;
+  /** Solids which this effect's smoke flows around. Null follows the stage. */
+  setObstacles(list?: readonly Obstacle[] | null): this;
   /** Call from a user gesture when required by the browser. */
   enableSound(enabled?: boolean, camera?: Camera | null, context?: AudioContext): this;
   setGraph(graph: ShaderGraph | null): this;
@@ -175,6 +183,8 @@ export class CinderStage extends FireStage {
   /** Call once per displayed frame to tune rigs using automatic quality. */
   adapt(deltaSeconds: number): void;
   resetHistory(): void;
+  /** Compile an effect's shaders ahead of time so its first use does not stutter. */
+  prepare(effect: Object3D): Promise<this>;
   render(output?: WebGLRenderTarget | null, deltaSeconds?: number): void;
 }
 

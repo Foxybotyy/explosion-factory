@@ -3,8 +3,6 @@ import {finish} from '../legacy/sprites.js';
 import {restore} from './effect.js';
 import {AlphaMovie} from './webm.js';
 
-// Keep an invariant screen pivot for every frame in a take. Single PNGs
-// can use a tighter bound for effects which travel out of their start area.
 function isolate(e,scale,props,still){
  const c=new T.PerspectiveCamera(33,1,.02,500);
  const def=e.definition;
@@ -30,9 +28,10 @@ function isolate(e,scale,props,still){
    span=eye.length()*.78;
    switch(e.preset){
      case 'Lightning': focus.y=5.07;span=13.57;break;
-     case 'FireTornado': focus.y=3.74;span=11.69;break;
-     case 'VolcanicEruption': focus.y=4.73;span=props?20.85:15.17;break;
+     case 'FireTornado': focus.y=4.65;span=12.9;break;
      case 'MeteorImpact': span*=1.34;break;
+     case 'FuelTanker': focus.y=5.4;span*=1.18;break;
+     case 'HighExplosive': focus.y=2.1;span*=1.42;break;
      case 'VehicleExplosion': focus.y=2.27;span*=1.89;break;
 
    }
@@ -45,9 +44,6 @@ function isolate(e,scale,props,still){
  return c;
 }
 
-// Additive materials contribute radiance only. Their geometric quad coverage
-// would otherwise produce dark opaque boxes and halos over light backgrounds.
-// The final pass derives the required straight alpha from HDR color.
 function prepareAlpha(fx){
  fx.traverse(obj=>{
    for(const m of [].concat(obj.material||[]))if(m.blending===T.AdditiveBlending){
@@ -71,6 +67,7 @@ export async function bake(renderer,source,options={}){
  const fx=restore(source.exportPreset()),scene=new T.Scene();
  fx.settings.loop=false;
  prepareAlpha(fx);
+ for(const f of fx.emitters)if(f.lit)f.configure({shadow:false});
  if(kind==='png')fx.seek(source.time);
  const camera=isolate(fx,scale,includeProps,kind==='png');
  scene.add(fx);
@@ -81,8 +78,6 @@ export async function bake(renderer,source,options={}){
  const origin=new T.Vector3().project(camera);
  const pivot={x:.5+.5*origin.x,y:.5-.5*origin.y};
  const hdr=new T.WebGLRenderTarget(size,size,{type:T.HalfFloatType});
- // Render depth separately so the volume integration stops at the
- // visible hull.
  let depth=null;
  if((includeProps&&fx.ctx.props.children.length)){
    depth=new T.WebGLRenderTarget(size,size);

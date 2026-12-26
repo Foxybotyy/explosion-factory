@@ -1,7 +1,6 @@
 import * as T from 'three';
 import {body,finish} from './cosmicMetal.js';
 
-// Local origin is the exit plane. The exhaust points down the negative X axis.
 export function createRocketEngine(){
   const root=new T.Group();root.name='Rocket engine';
   const m=body(root),tau=Math.PI*2;
@@ -9,7 +8,6 @@ export function createRocketEngine(){
   const collar=finish(0x424850,.68,.39),bronze=finish(0xae7145,.74,.31);
   const dark=finish(0x23262a,.57,.52),lining=finish(0x393842,.39,.49);
   lining.emissive.setRGB(.11,.24,.66);
-  // Fine radial welds, heat-tinted metal and reflected light from the jet.
   const jacket=finish(0x888179,.58,.32);
   jacket.onBeforeCompile=shader=>{
     shader.vertexShader='varying vec3 metal;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nmetal=position;');

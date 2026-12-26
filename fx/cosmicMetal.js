@@ -8,7 +8,6 @@ export function finish(color,metalness=.32,roughness=.49){
 }
 export const lit=(color,strength=1)=>new T.MeshBasicMaterial({color:new T.Color(color).multiplyScalar(strength)});
 
-// Bake the static detail of each independently moving assembly by material.
 export function body(parent){
   const groups=new Map(),up=V(0,1,0);
   function add(g,m,x=0,y=0,z=0){

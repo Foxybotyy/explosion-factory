@@ -1,4 +1,6 @@
 import * as T from 'three';
+import {ambience,ambienceGLSL,firelight} from '../legacy/src/surround.js';
+const tint=new T.Color();
 
 export const V=(x,y,z)=>new T.Vector3(x,y,z);
 export const tau=Math.PI*2;
@@ -16,13 +18,13 @@ export function lamp(parent,x,y,z){
   m.position.set(x,y,z);
   parent.add(m);
   return (s,watts)=>{
-    m.color.set(s.color);
+    firelight(m.color,tint.set(s.color));
     m.intensity=watts*s.power;
     m.visible=!!s.light;
   };
 }
 
-export const glslNoise=/* glsl */`
+export const glslNoise=`
 float sat(float m){return clamp(m,0.,1.);}
 float hash(vec2 p){
   vec3 q=fract(vec3(p.xyx)*.1031);
@@ -59,26 +61,31 @@ export function drive(u,t,s,power=1){
   u.seed.value=s.seed||0;
 }
 
-// A projected scatter halo, anchored to the actual three-dimensional emitter.
-export function glow(parent,position,radius){
-  const u=uniforms();
+export function glow(parent,position,radius,grounded=false){
+  const u={...uniforms(),floorAt:{value:grounded?-position.y:-1e5}};
   const mat=new T.ShaderMaterial({
     uniforms:u,transparent:true,depthWrite:false,blending:T.AdditiveBlending,
     vertexShader:`
       varying vec2 p;
+      varying float clear;
+      uniform float floorAt;
       void main(){
         p=position.xy;
+        float size=length(modelMatrix[0].xyz);
         vec4 center=modelViewMatrix*vec4(0.,0.,0.,1.);
-        center.xy+=p*length(modelMatrix[0].xyz);
+        center.xy+=p*size;
+        clear=(dot(center.xyz-(modelViewMatrix*vec4(0.,0.,0.,1.)).xyz,viewMatrix[1].xyz)-floorAt)/size;
         gl_Position=projectionMatrix*center;
       }`,
     fragmentShader:`
       varying vec2 p;
+      varying float clear;
       uniform float energy;
       uniform vec3 tint;
       void main(){
         float d=length(p);
         float f=exp2(-8.7*d)+.087*exp2(-4.68*d*d);
+        f*=smoothstep(0.,.10,clear);
         gl_FragColor=vec4(tint*energy*f,1.-smoothstep(.51,1.,d));
         ${finish}
       }`
@@ -91,8 +98,6 @@ export function glow(parent,position,radius){
   };
 }
 
-// The vertex itself sits on the terrain. Soft alpha allows the host's own
-// underlying material to show through near the edge of the cooling mark.
 export function scorch(parent,size,stretch=1){
   const u=uniforms();
   const mat=new T.ShaderMaterial({
@@ -127,7 +132,6 @@ export function scorch(parent,size,stretch=1){
   };
 }
 
-// Disc parameterization with welded wrap and a low-amplitude ragged edge.
 export function relief(parent,radius,shape,source,u,resolution=160,soft=false){
   const N=resolution,M=Math.floor(.5*N),positions=[],indices=[];
   for(let j=0;j<=M;j++){
@@ -146,7 +150,7 @@ export function relief(parent,radius,shape,source,u,resolution=160,soft=false){
   geom.setAttribute('position',new T.Float32BufferAttribute(positions,3));geom.setIndex(indices);
   geom.computeVertexNormals();
   const mat=new T.ShaderMaterial({
-    uniforms:u,side:soft?T.FrontSide:T.DoubleSide,transparent:soft,
+    uniforms:Object.assign(u,ambience),side:soft?T.FrontSide:T.DoubleSide,transparent:soft,
     vertexShader:`
       varying vec3 p,n,v;
       void main(){
@@ -156,6 +160,8 @@ export function relief(parent,radius,shape,source,u,resolution=160,soft=false){
       }`,
     fragmentShader:`
       varying vec3 p,n,v;
+      uniform mat4 modelMatrix;
+      ${ambienceGLSL}
       uniform float time,energy,seed;
       uniform vec3 tint;
       ${glslNoise}
@@ -168,10 +174,8 @@ export function relief(parent,radius,shape,source,u,resolution=160,soft=false){
         vec3 dx=dFdx(p),dy=dFdy(p),s=cross(dy,N),t=cross(N,dx);
         float det=dot(s,dx),h=ridges*.059;
         N=normalize(N-sign(det)*(dFdx(h)*s+dFdy(h)*t)/max(.000001,abs(det)));
-        float sun=sat(dot(N,normalize(vec3(-.53,.57,-.86))));
-        float rim=pow(sat(1.-dot(normalize(v),N)),3.);
-        vec3 basalt=(.22+1.41*rough)*(.38+grain)*(.51+2.2*ridges)*
-            (vec3(.012,.013,.019)+sun*vec3(.053,.072,.095)+rim*.023);
+        vec3 basalt=(.22+1.41*rough)*(.38+grain)*(.51+2.2*ridges)*vec3(.115,.108,.105)*
+            daylight(normalize(mat3(modelMatrix)*N));
         float coverage=1.;
         ${source}
         gl_FragColor=vec4(colorOut,coverage);
@@ -181,7 +185,6 @@ export function relief(parent,radius,shape,source,u,resolution=160,soft=false){
   return mesh(parent,geom,mat);
 }
 
-// Billowing cone, crater and shrapnel share the same granular basalt look.
 export function rocks(parent,random,count,detail=0){
   const shape=new T.IcosahedronGeometry(1,detail);
   const a=shape.attributes.position;
@@ -191,19 +194,20 @@ export function rocks(parent,random,count,detail=0){
     a.setXYZ(i,x*r+.11*y,y*r,z*r);
   }
   shape.computeVertexNormals();
-  const u=uniforms();
+  const u=Object.assign(uniforms(),ambience);
   const mat=new T.ShaderMaterial({
     uniforms:u,
     vertexShader:`
       varying vec3 p,n,c;
       void main(){
         p=position;
-        n=normalize(mat3(instanceMatrix)*normal);
+        n=normalize(mat3(modelMatrix)*(mat3(instanceMatrix)*normal));
         c=instanceColor;
         gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(p,1.);
       }`,
     fragmentShader:`
       varying vec3 p,n,c;
+      ${ambienceGLSL}
       uniform vec3 tint;
       uniform float time,energy;
       ${glslNoise}
@@ -211,8 +215,7 @@ export function rocks(parent,random,count,detail=0){
         vec2 q=p.xy+p.z*vec2(.32,.71);
         float v=fbm(q*2.98+c.g*7.);
         float coal=exp2(-abs(v-.49)*38.);
-        float k=sat(dot(normalize(n),normalize(vec3(-.41,.83,-.14))));
-        vec3 col=vec3(.014,.015,.022)*(.39+2.*k)*(.18+v);
+        vec3 col=vec3(.17,.145,.125)*(.3+v)*daylight(normalize(n));
         float heat=max(0.,c.r*(.43+1.32*coal+.4*noise(q*32.)));
         col+=energy*molten(min(heat,1.),tint)*heat;
         gl_FragColor=vec4(col,1.);
@@ -236,8 +239,6 @@ export function rocks(parent,random,count,detail=0){
   }};
 }
 
-// Instanced camera-facing streaks. Projecting both ends independently
-// preserves parallax and foreshortening for arbitrary orbit angles.
 export function streaks(parent,random,count,flight){
   const u=uniforms();
   const geo=new T.InstancedBufferGeometry();

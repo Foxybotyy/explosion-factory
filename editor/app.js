@@ -9,7 +9,7 @@ const listen=(id,fn)=>$(id).onclick=fn;
 const title=s=>s==='Afterburner'?'Rocket engine':s.replace(/([a-z])([A-Z])/g,'$1 $2').replace(/^./,v=>v.toUpperCase());
 const keyLabels={ramp:'Ramp mix',shade:'Self shadow',shake:'Shake',haze:'Heat haze',blur:'Motion blur',autoExposure:'Auto exposure',distortion:'Lens warp',power:'Intensity',light:'Cast light',sparks:'Particles',color:'Mid tone',height:'Height',size:'Scale',smoke:'Smoke',temperature:'Temperature',turbulence:'Turbulence'};
 const label=k=>keyLabels[k]||title(k);
-const list=['MeteorImpact','VolcanicEruption','Lightning','FireTornado','VehicleExplosion','Nuclear','Explosion','Campfire','Candle','Afterburner','Wildfire','Spectral'];
+const list=['FuelTanker','HighExplosive','MeteorImpact','Lightning','FireTornado','VehicleExplosion','Nuclear','Explosion','Campfire','Candle','Afterburner','Wildfire','Spectral'];
 const cards=THUMBS;
 icons();
 let notice;
@@ -128,9 +128,9 @@ function panel(){
  let html='';
  if(section==='Effect'){
    html+=group('Emitter <button id="reset">Reset effect</button>',sliders('power size height speed')+check('light')+check('debris'));
-   if(['VehicleExplosion','Explosion','MeteorImpact','VolcanicEruption'].includes(fx.preset))html+=group('Impact',sliders('flash'));
+   if(['FuelTanker','HighExplosive','VehicleExplosion','Explosion','MeteorImpact'].includes(fx.preset))html+=group('Impact',sliders('flash'));
    if(fx.preset==='Nuclear')html+=group('Cloud shape',sliders('capWidth stemWidth lift flash')+check('condensation')+check('shockwave'));
-   if(['Explosion','MeteorImpact'].includes(fx.preset))html+=group('Wave',check('shockwave'));
+   if(['FuelTanker','HighExplosive','Explosion','MeteorImpact'].includes(fx.preset))html+=group('Wave',check('shockwave'));
    html+=group('Volume & particles',sliders('smoke turbulence sparks shade')+
     '<div class="row seed"><label for="seed">Seed</label><div class="spacer"></div><input id="seed" type="number" data-control="seed" min="0" max="65535"><button id="randomize">Shuffle</button></div>');
    html+=group('Emission gradient','<div id="gradient"></div><div class="colors">'+['low','color','high'].map(k=>'<label title="'+label(k)+'"><input data-control="'+k+'" type="color" aria-label="'+label(k)+'">'+keyButton(k)+'</label>').join('')+'</div>'+sliders('ramp temperature'));
@@ -203,7 +203,6 @@ function toggleKey(k){
  lanes();redraw();remember();
  const row=$('rows').querySelector('[data-track="'+k+'"]');row?.scrollIntoView({block:'nearest'});
 }
-
 
 function deleteKey(){
  if(!selection)return;

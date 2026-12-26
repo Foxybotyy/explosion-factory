@@ -72,7 +72,6 @@ export function spectral(kit,fx,stage) {
     for(let k=0;k<2;k++){
       hoops.push(place(new T.TorusGeometry(.119+.029*k,.013,8,32).rotateX(.23),.683,1.072));
     }
-    // Petal-studded medallions and riveted gemstone settings.
     for(let k=0;k<8;k++){
       const petal=new T.SphereGeometry(.015,8,6).scale(1.,2.2,1.).translate(0,.076,0).rotateZ(tau*k/8).rotateX(.23);
       beads.push(place(petal,.684,1.091));
@@ -100,8 +99,6 @@ export function spectral(kit,fx,stage) {
     debris.push(rock(R,1).scale(size,size*.52,size).translate(cos(a)*d,0,sin(a)*d));
   }
   batch(debris,stone);
-  // Wild ferns grow from cracks around the lower plinth. Each arching rachis
-  // carries paired, tapering pinnae. A folded midrib catches the skylight.
   const leafMat=material(`
     float v=UV.y;
     float u=abs(UV.x*2.-1.);

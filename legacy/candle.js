@@ -2,8 +2,6 @@ import * as T from 'three';
 const {sin,cos,exp,PI}=Math;
 const tau=PI*2;
 
-// Continuous topology from the outside of the pillar into the wax pool.
-// Each rivulet has a narrow run and a thick bead at its lower end.
 function meltedWax(rand) {
   const drips=[];
   for(let i=0;i<27;i++){
@@ -75,7 +73,6 @@ export function candle(kit,fx) {
     float glint=specular(N,V,normalize(vec3(.56,.42,.77)),178.);
     float fill=specular(N,V,normalize(vec3(-.6,.63,.27)),69.);
     color+=vec3(1.,.74,.49)*watts*(glint*3.6+fill*2.6+ridge*.26);
-    // Occlusion under the wick and the liquid meniscus along its base.
     vec2 toWick=vec2(dot(W.xz,normalize(V.xz+vec2(.0001))),dot(W.xz,normalize(vec2(-V.z,V.x)+.0001)));
     float shadow=exp2(-sq(toWick.y/.017))*smoothstep(-.012,.016,toWick.x)*(1.-smoothstep(.008,.144,toWick.x));
     float baseShade=exp2(-sq(d/.038));

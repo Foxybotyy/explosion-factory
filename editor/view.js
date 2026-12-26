@@ -59,6 +59,7 @@ export class View{
    if(!this.kit)return;
    const env=value==='Location';
    this.kit.root.visible=env;
+   this.stage.lighting=env?this.kit.lighting||null:null;
    this.stage.reflection=env&&this.mirror;
    this.grid.visible=value==='Grid';
    this.sun.visible=!env||!!this.model;
@@ -103,7 +104,7 @@ export class View{
    const fx=this.fx,ground=point.clone();ground.y=0;
    const size=fx.current.size,force=fx.current.power;
    if(force<=0)return;
-   if(fx.current.debris&&['MeteorImpact','VehicleExplosion','Nuclear','Explosion','VolcanicEruption','Lightning'].includes(fx.preset)){
+   if(fx.current.debris&&['FuelTanker','HighExplosive','MeteorImpact','VehicleExplosion','Nuclear','Explosion','Lightning'].includes(fx.preset)){
      const meshes=this.worldMode?[this.wall,...this.targets||[]]:this.targets||[];
      const bounds=new T.Box3();
      let budget=12;

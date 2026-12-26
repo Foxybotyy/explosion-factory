@@ -9,9 +9,6 @@ import { CinderStage } from './engine/stage.js';
 
 const Composition = createContext(null);
 
-// A regular effect fits into an existing Canvas and render pipeline. Allocate in
-// a commit hook so discarded renders, StrictMode and Suspense cannot leak noise
-// textures, audio nodes or stage registrations.
 export const CinderEffect = forwardRef(function CinderEffect({
   preset, settings, quality, loop, playing = true, time,
   sound = false, audioContext, onComplete, ...transform
@@ -43,8 +40,6 @@ export const CinderEffect = forwardRef(function CinderEffect({
     };
   }, [composition, preset]);
 
-  // Only patch changed props. Inline object literals should neither restart
-  // playback nor clobber adaptive quality and imperative updates on the ref.
   useLayoutEffect(() => {
     const state = live.current, { fx, initial, patch } = state;
     const next = { ...settings };
@@ -96,8 +91,6 @@ export const CinderEffect = forwardRef(function CinderEffect({
   return createElement('group', { ...transform, ref: container });
 });
 
-// Optional single owner of the final render (priority 1). Bind a shared stage
-// to every descendant CinderEffect, including effects loaded after a Suspense.
 export function CinderComposer({ children, layer = 29, bloom = true, adapt = true }) {
   const gl = useThree(s => s.gl);
   const scene = useThree(s => s.scene);

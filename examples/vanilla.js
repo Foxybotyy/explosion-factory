@@ -1,8 +1,6 @@
 import * as THREE from 'three';
 import { Cinder, CinderStage, FireWorld } from 'cinder-fire';
 
-// Call mount(document.querySelector('canvas')) from a bundled ES module.
-// The canvas should have a CSS size. Click or tap to replay with sound.
 export function mount(canvas, preset = 'MeteorImpact') {
   const car = preset === 'VehicleExplosion';
   const renderer = new THREE.WebGLRenderer({ canvas });

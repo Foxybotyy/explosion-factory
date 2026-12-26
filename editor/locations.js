@@ -10,15 +10,15 @@ import {nuclear} from '../legacy/desert.js';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {seeded} from '../legacy/src/noise.js';
 import Storm from '../art/Storm.webp';
-import Caldera from '../art/Caldera.webp';
 
 const older={Campfire:campfire,Wildfire:wildfire,Candle:candle,Explosion:explosion,Afterburner:afterburner,Nuclear:nuclear,Spectral:spectral};
 const envs={
   MeteorImpact:[artwork.Nuclear,.49,.412,.32,0x775044,.24],
+  HighExplosive:[artwork.Nuclear,.31,.412,.60,0x8a6a50,.12,2.1],
   Lightning:[Storm,.38,.225,.88,0x2b3853,.89],
-  VolcanicEruption:[Caldera,.42,.263,.421,0x403935,.18],
   FireTornado:[artwork.Wildfire,.64,.438,.36,0x624631,.16],
   VehicleExplosion:[artwork.ExplosionBack,.426,.368,.41,0x494954,.86],
+  FuelTanker:[artwork.ExplosionBack,.60,.368,.46,0x4a4a50,.42],
 };
 const cache=new Map();
 function tex(asset){
@@ -69,18 +69,20 @@ export async function location(scene,fx,stage){
    const f=fx.emitters[0];
    const kit=sceneKit(scene,f,stage,await textures(name));
    older[name](kit,f,stage);
+   const l=kit.uniforms;
+   kit.lighting={direction:l.keyDir.value,sun:l.keyColor.value,sky:l.ambient.value,ground:l.ambient.value.clone().multiplyScalar(.45)};
    if(name==='Afterburner')fx.ctx.props.position.copy(f.position);
    return kit;
  }
- const [asset,az,horizon,ev,ground,gloss]=envs[name];
+ const [asset,az,horizon,ev,ground,gloss,daylight=1]=envs[name];
  const [pano,atlas]=await Promise.all([tex(asset),tex(artwork.Atlas)]);
- const city=name==='VehicleExplosion';
+ const tanker=name==='FuelTanker',city=tanker||name==='VehicleExplosion';
  const root=new T.Group();scene.add(root);
  const luminosity=name==='Lightning'?.95:.826;
  const u={
    pano:{value:pano},atlas:{value:atlas},sky:{value:new T.Vector4(az,horizon,luminosity,ev)},fireTint:{value:new T.Color()},
    source:{value:new T.Vector3()},pulse:{value:0},time:{value:0},baseSoil:{value:new T.Color(ground)},
-   gloss:{value:gloss},rain:{value:0}
+   gloss:{value:gloss},rain:{value:0},far:{value:tanker?1.9:1}
  };
  const sky=new T.Mesh(new T.SphereGeometry(165,48,28),new T.ShaderMaterial({
    uniforms:u,depthWrite:false,side:T.BackSide,
@@ -92,7 +94,7 @@ export async function location(scene,fx,stage){
  const terrain=new T.ShaderMaterial({uniforms:u,defines:{PAVED:city?1:0},
   vertexShader:`varying vec3 W;void main(){W=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
   fragmentShader:`varying vec3 W;${skyCode}
-  uniform vec3 baseSoil;uniform float gloss,rain;uniform sampler2D atlas;
+  uniform vec3 baseSoil;uniform float gloss,rain,far;uniform sampler2D atlas;
   float hash(vec2 p){vec3 u=fract(p.xyx*.1031);u+=dot(u,u.yzx+33.3);return fract((u.x+u.y)*u.z);}
   float n(vec2 q){vec2 i=floor(q),b=fract(q);b=b*b*(3.-2.*b);return mix(mix(hash(i),hash(i+vec2(1,0)),b.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1)),b.x),b.y);}
   vec3 detail(vec2 p,vec2 corner){return texture2D(atlas,.5*corner+.008+.484*(1.-abs(mod(p,2.)-1.))).rgb;}
@@ -122,7 +124,7 @@ export async function location(scene,fx,stage){
     vec3 reflected=skyColor(reflect(-V,N));
     float spec=pow(max(.0,dot(N,normalize(V+normalize(L)))),mix(15.,162.,puddle));
     vec3 col=c*(.52+diff*lit*3.4)+reflected*(.026+puddle*.46)+lit*(.019+spec*(.28+puddle*2.5));
-    float haze=smoothstep(8.,29.,distance(cameraPosition,W));
+    float haze=smoothstep(8.*far,29.*far,distance(cameraPosition,W));
     col=mix(col,skyColor(-V),haze);
     gl_FragColor=vec4(col,1.);
   }`});
@@ -138,12 +140,12 @@ export async function location(scene,fx,stage){
    root.add(new T.Mesh(mergeGeometries(rocks),new T.MeshStandardMaterial({color:ground,roughness:.94})));
    for(const g of rocks)g.dispose();
  }
- const hemi=new T.HemisphereLight(0xb2ceff,0x605667,city?1.35:.72);
- const sun=new T.DirectionalLight(0xffe1bb,city?2.15:1.04);
+ const hemi=new T.HemisphereLight(0xb2ceff,0x605667,city?1.35:.72*daylight);
+ const sun=new T.DirectionalLight(0xffe1bb,city?2.15:1.04*daylight);
  sun.position.set(-6,8,-4);root.add(hemi,sun);
  const rim=new T.DirectionalLight(0x94c6ff,city?1.01:.37);rim.position.set(2,2.2,3);root.add(rim);
  if(city){
-   const shadow=new T.Mesh(new T.PlaneGeometry(name==='VehicleExplosion'?6:4,3.5).rotateX(-Math.PI/2),
+   const shadow=new T.Mesh(new T.PlaneGeometry(tanker?9:6,3.5).rotateX(-Math.PI/2),
     new T.ShaderMaterial({transparent:true,depthWrite:false,
       vertexShader:'varying vec2 v; void main(){v=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
       fragmentShader:'varying vec2 v;void main(){gl_FragColor=vec4(.0,.0,.0,.74*(1.-smoothstep(.14,.52,length(v-.5))));}'}));
@@ -158,7 +160,7 @@ export async function location(scene,fx,stage){
      }
    });
    source.y=Math.max(source.y,.56);
-   u.pulse.value=Math.min(2.4,strongest/(city?92:60));
+   u.pulse.value=Math.min(2.4,strongest/(tanker?190:city?92:60));
    if(name==='Lightning')u.pulse.value*=2.2;
 
  };

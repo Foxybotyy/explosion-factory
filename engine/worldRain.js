@@ -1,8 +1,6 @@
 import * as T from 'three';
 
-// A drop sweeps a fixed-height cycle and spends the last tenth splashing.
-// Time is absolute so queued GPU readbacks cannot accumulate drift.
-const kernel=/* wgsl */`
+const kernel=`
 struct Impact { p: vec4f, v: vec4f };
 @group(0) @binding(0) var<storage,read> seeds: array<vec4f>;
 @group(0) @binding(1) var<storage,read_write> state: array<Impact>;
@@ -103,7 +101,7 @@ export class RainField extends T.Mesh {
     geo.setAttribute('trail',new T.InterleavedBufferAttribute(stream,4,4));
     const mat=new T.ShaderMaterial({
       transparent:true,depthWrite:false,side:T.DoubleSide,forceSinglePass:true,
-      vertexShader:/* glsl */`
+      vertexShader:`
         attribute vec4 drop,trail;
         varying vec2 coord;
         varying float strength;
@@ -118,7 +116,7 @@ export class RainField extends T.Mesh {
           if(trail.w>0.)strength*=2.2*(1.-trail.w);
           gl_Position=projectionMatrix*eye;
         }`,
-      fragmentShader:/* glsl */`
+      fragmentShader:`
         varying vec2 coord;
         varying float strength;
         void main(){
@@ -167,8 +165,6 @@ export class RainField extends T.Mesh {
     if(!this.visible)return;
     if(!this.gpu || !this.outputReady)this.cpu(t,wind);
     if(this.gpu){
-      // Keep only the latest pending sample so a slow adapter cannot stall
-      // a WebGL game or build an unbounded queue of staging transfers.
       if(this.job)this.queued=[t,wind];
       else this.dispatch(t,wind);
     }

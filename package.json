@@ -1,7 +1,7 @@
 {
   "name": "cinder-fire",
   "description": "Cinder • cinematic volume shaders, interactive destruction, weather and effects for Three.js",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "type": "module",
   "repository": "github:Foxybotyy/explosion-factory",
   "sideEffects": false,

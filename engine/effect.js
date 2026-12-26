@@ -1,25 +1,38 @@
 import {createRocketEngine} from '../fx/nozzle.js';
 import * as T from 'three';
-import {FireEffect,presets as classic,effectDuration} from '../legacy/fire.js';
+import {FireEffect,presets as classic,effectDuration,surfaces} from '../legacy/fire.js';
 import {seeded} from '../legacy/src/noise.js';
 import {earth} from '../fx/earth.js';
+import {scorch} from '../fx/earthCommon.js';
+import {plume} from '../fx/plume.js';
+import {firelight} from '../legacy/src/surround.js';
 import {cosmic} from '../fx/cosmic.js';
 import {installGraph,compileGraph,keyValue} from './graph.js';
 import {SpatialCue} from './audio.js';
 
+const smokes={
+  Campfire:{size:1.9,width:.21,from:1.0,top:7.2,speed:1.25,spread:.12,lean:1.1,strength:5.2,pale:new T.Color(.47,.475,.48),dark:new T.Color(.36,.35,.345)},
+  Wildfire:{size:3.4,length:2.05,width:.52,from:.85,top:13,speed:1.9,spread:.20,lean:.8,strength:5.6,glow:1.1,pale:new T.Color(.40,.375,.35),dark:new T.Color(.17,.145,.125)}
+};
+const steady=new Set(['Campfire','Candle','Spectral','Afterburner','Wildfire']);
 const old=Object.fromEntries(Object.entries(classic).map(([name,p])=>[name,{
   classic:true, duration:Number.isFinite(effectDuration(name))?effectDuration(name):8,
   at:({Explosion:.545,Campfire:1.31,Nuclear:2.74,Candle:3.16,Spectral:2.64,Afterburner:1.35,Wildfire:1.46})[name],
   hit:0,color:p.color,build:ctx=>{
-    const f=ctx.fire({preset:name});
+    const f=ctx.fire({preset:name,surface:name==='Explosion'?'wet':'soil'});
     if(name==='Afterburner'){f.rotation.z=Math.PI/2;ctx.props.add(createRocketEngine())}
-    return t=>f.seek(t);
+    const smoke=smokes[name]&&plume(ctx,{...smokes[name],name:name+' smoke'});
+    if(name==='Wildfire'){
+      const mark=scorch(ctx.root,1.7,1.6);ctx.root.children.at(-1).position.z=-1.25;
+      return (t,s)=>{f.seek(ctx.elapsed);smoke(ctx.elapsed,s);mark(1.4+.2*t,{...s,power:s.power*.35})};
+    }
+    return steady.has(name)?(t,s)=>{f.seek(ctx.elapsed);smoke?.(ctx.elapsed,s)}:t=>f.seek(t);
   }
 }]));
 export const catalog=Object.freeze({...earth,...cosmic,...old});
 export const qualities={draft:32,balanced:64,high:104,cinematic:156,auto:72};
 export const limits={
- power:[0,4],smoke:[0,3],wind:[-1,1],rain:[0,1],speed:[0,3],sparks:[0,2],
+ power:[0,4],smoke:[0,3],wind:[-1,1],windDirection:[-Math.PI,Math.PI],rain:[0,1],speed:[0,3],sparks:[0,2],
  turbulence:[0,2],size:[.15,3],height:[.2,3],temperature:[0,1],ramp:[0,1],shade:[0,1],
  shake:[0,2],distortion:[0,2],exposure:[.18,3],blur:[0,.85],haze:[0,3],
  capWidth:[.6,1.28],stemWidth:[.55,1.65],lift:[.6,1.21],flash:[0,1],
@@ -28,20 +41,22 @@ export const limits={
 function validate(key,value){
  if(Object.hasOwn(limits,key)){
    if(!Number.isFinite(value))throw TypeError('Invalid '+key);
+   if(key==='windDirection'&&Math.abs(value)>Math.PI)return Math.atan2(Math.sin(value),Math.cos(value));
    const n=T.MathUtils.clamp(value,...limits[key]);
    return ['seed','steps'].includes(key)?Math.round(n):n;
  }
  if(['color','low','high'].includes(key)&&typeof value==='string'&&/^#[0-9a-f]{6}$/i.test(value))return value;
  if(['light','debris','loop','condensation','shockwave','autoExposure'].includes(key)&&typeof value==='boolean')return value;
+ if(key==='surface'&&(value==='auto'||Object.hasOwn(surfaces,value)))return value;
  throw TypeError('Invalid setting '+key);
 }
 export function defaults(name){
  if(typeof name!=='string'||!Object.hasOwn(catalog,name))throw RangeError('Unknown effect '+name);
- return {power:1,smoke:1,wind:0,rain:0,speed:1,sparks:1,turbulence:1,size:1,height:1,
+ return {power:1,smoke:1,wind:0,windDirection:0,rain:0,speed:1,sparks:1,turbulence:1,size:1,height:1,
    temperature:.5,ramp:0,shade:.58,shake:name==='VehicleExplosion'?1.18:.76,distortion:.78,exposure:1,blur:.13,haze:1,
    capWidth:1,stemWidth:1,lift:1,flash:1,seed:0,steps:name==='Nuclear'?108:72,
    color:catalog[name].color,low:'#9d2811',high:'#fff6d5',light:true,debris:true,loop:false,
-   condensation:true,shockwave:true,autoExposure:true};
+   condensation:true,shockwave:true,autoExposure:true,surface:'auto'};
 }
 function removeObjects(root){
  const assets=new Set();
@@ -80,6 +95,8 @@ export class Effect extends T.Group{
    this.tick=this.definition.build(this.ctx);
 
    for(const f of this.emitters)installGraph(f,this.compiled);
+   if(this.lighting)this.setLighting(this.lighting);
+   if(this.obstacles)this.setObstacles(this.obstacles);
    if(stage)this.bind(stage);
  }
  _release(){
@@ -122,7 +139,7 @@ export class Effect extends T.Group{
  }
  keyframe(key,time,value,ease='smooth'){
    if(!Number.isFinite(time)||time<0||time>this.duration||!['smooth','linear','hold'].includes(ease))throw RangeError('Invalid key time or interpolation');
-   if(!Object.hasOwn(this.settings,key)||['seed','loop','steps'].includes(key)||typeof this.settings[key]==='boolean')throw Error('Choose an animatable channel.');
+   if(!Object.hasOwn(this.settings,key)||['seed','loop','steps','surface'].includes(key)||typeof this.settings[key]==='boolean')throw Error('Choose an animatable channel.');
    const frame={time,value:validate(key,value),ease};
    const track=this.tracks[key]??=[];
    const i=track.findIndex(f=>Math.abs(f.time-time)<.0001);
@@ -134,9 +151,9 @@ export class Effect extends T.Group{
    for(const [key,frames] of Object.entries(this.tracks))s[key]=keyValue(frames,t,s[key]);
    s.wet=s.rain*(1-Math.exp(-1.47*t));
    this.current=s;
+   c.elapsed=t+(this.turns??0)*this.duration;
    c.root.scale.set(s.size,s.size*s.height,s.size);
    c.debris.visible=s.debris;c.shake=c.warp=0;
-   // Restore the procedural emitter state before evaluating an absolute time.
    for(let i=0;i<this.emitters.length;i++){
      const f=this.emitters[i];
      if(f._before){
@@ -153,7 +170,7 @@ export class Effect extends T.Group{
    this.tick(t,s);
    const cfg=this.definition;
    const custom=s.color!==cfg.color;
-   const wet=/Campfire|Wildfire|Candle|FireTornado|VehicleExplosion/.test(this.preset)?1-T.MathUtils.smoothstep(s.wet,.12,.90):1;
+   const wet=/Campfire|Wildfire|Candle|FireTornado|VehicleExplosion|FuelTanker/.test(this.preset)?1-T.MathUtils.smoothstep(s.wet,.12,.90):1;
    for(let i=0;i<this.emitters.length;i++){
      const f=this.emitters[i],u=f.uniforms;
      const saved=f._before??={values:{},color:new T.Color(),lightColor:new T.Color()};
@@ -161,9 +178,11 @@ export class Effect extends T.Group{
      saved.color.copy(u.tint.value);saved.lightColor.copy(f.light.color);saved.intensity=f.light.intensity;
      saved.lit=f.light.visible;saved.particles=f.particles.visible;
      for(const k of ['power','rough','wind','smoke','seed','haze','steps'])saved.values[k]=u[k].value;
-     if(custom){u.tint.value.set(s.color);f.light.color.copy(u.tint.value)}
+     if(custom){u.tint.value.set(s.color);firelight(f.light.color,u.tint.value)}
+     f.windDirection=s.windDirection;
      u.power.value*=s.power*wet;u.rough.value*=s.turbulence;u.wind.value+=s.wind;
      u.smoke.value*=s.smoke*(.24+.76*wet);
+     if(f.lit)f.setSurface(s.surface==='auto'?f.surface:s.surface);
      u.haze.value*=s.haze;u.seed.value+=s.seed;
      u.steps.value=f.settings.steps=Math.max(12,Math.round(s.steps));
      f.particles.geometry.instanceCount=Math.min(768,Math.round(saved.count*s.sparks*wet));
@@ -171,6 +190,7 @@ export class Effect extends T.Group{
      f.light.intensity*=s.power*wet;f.light.visible=s.light&&saved.lit;
      u.cxLow.value.set(s.low);u.cxMid.value.set(s.color);u.cxHigh.value.set(s.high);
      u.cxRamp.value=s.ramp;u.cxTemperature.value=(s.temperature-.5)*2;u.cxShade.value=s.shade;
+     if(u.selfShadow)u.selfShadow.value=s.shade/.58;
    }
    if(!s.debris)c.debris.visible=false;
    if(cfg.classic&&!s.debris)this.emitters[0].particles.visible=false;
@@ -188,15 +208,22 @@ export class Effect extends T.Group{
      c.glare=(big?s.flash*.64:1.07)*kick(0,big?7.1:13.5);
      c.warp+=.62*kick(.04,5);
      c.optical.y=big?1.42:.56;
-   }else if(this.preset==='VolcanicEruption'){
-     c.shake+=.89*kick(0,3.8)+.14*kick(.39,.49);
-     c.glare=.27*kick(0,7);
+   }else if(this.preset==='FuelTanker'){
+     c.shake+=2.1*kick(0,2.9)+.5*kick(.25,1.1);
+     c.glare=.95*kick(0,17);
+     c.warp+=.4*kick(.05,4);
+     c.optical.set(-.7,1.6,0);
+   }else if(this.preset==='HighExplosive'){
+     c.shake=3.1*kick(0,6.4)+.35*kick(.06,2.2);
+     c.glare=1.7*kick(0,27);
+     c.optical.y=.5;
    }
    c.glare*=s.flash*s.power;
    return this;
  }
  seek(t){
    if(!Number.isFinite(t))throw TypeError('Expected finite time.');
+   this.turns=0;
    this.time=T.MathUtils.clamp(t,0,this.duration);
    this.visible=this.time<this.duration;
    this._sample(this.time);
@@ -220,12 +247,23 @@ export class Effect extends T.Group{
      const wrap=t>=this.duration;
      if(wrap){
        if(!this.settings.loop){this.seek(this.duration);if(crossed)this._cue();return this}
+       this.turns=steady.has(this.preset)?this.turns+Math.floor(t/this.duration):0;
        t%=this.duration;if(this.hasAudio)this.audio.start(t);
      }
      this.time=t;this._sample(t);
      if(crossed||(wrap&&t>=hit))this._cue();
    }
    if(this.hasAudio)this.audio.update(camera||undefined);
+   return this;
+ }
+ setLighting(lighting=null){
+   this.lighting=lighting;
+   for(const f of this.emitters)f.setLighting(lighting);
+   return this;
+ }
+ setObstacles(list=null){
+   this.obstacles=list;
+   for(const f of this.emitters)f.setObstacles(list);
    return this;
  }
  setQuality(label){

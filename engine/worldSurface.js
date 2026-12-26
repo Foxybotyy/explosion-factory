@@ -2,7 +2,7 @@ import * as T from 'three';
 
 const sat=x=>Math.min(1,Math.max(0,x));
 const key=(x,y,z)=>(x*131072+y)*131072+z;
-const SHARED=/* glsl */`
+const SHARED=`
   uniform sampler2D grain;
   float noise(vec2 p){return texture2D(grain,p*.00390625).r;}
   float field(vec2 p){
@@ -16,7 +16,7 @@ function damageMaterial(texture){
     transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-3,
     side:T.DoubleSide,forceSinglePass:true,
     uniforms:{grain:{value:texture},time:{value:0},wet:{value:0}},
-    vertexShader:/* glsl */`
+    vertexShader:`
       attribute vec3 burn;
       varying vec3 w,f;
       void main(){
@@ -24,7 +24,7 @@ function damageMaterial(texture){
         f=burn;
         gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
       }`,
-    fragmentShader:/* glsl */`
+    fragmentShader:`
       varying vec3 w,f;
       uniform float time,wet;
       ${SHARED}
@@ -50,8 +50,6 @@ function damageMaterial(texture){
   });
 }
 
-// Draw the numerous small ignition sites in a single instanced call. Each
-// plume has a hotter turbulent base, wispy smoke and a wind-driven tip.
 class Front extends T.Mesh{
   constructor(texture,max){
     const geometry=new T.InstancedBufferGeometry();
@@ -63,7 +61,7 @@ class Front extends T.Mesh{
     const material=new T.ShaderMaterial({
       transparent:true,depthWrite:false,side:T.DoubleSide,forceSinglePass:true,
       uniforms:{grain:{value:texture},time:{value:0},wind:{value:0}},
-      vertexShader:/* glsl */`
+      vertexShader:`
         uniform float time,wind;
         attribute vec4 source,fuel;
         varying vec2 coord;
@@ -88,7 +86,7 @@ class Front extends T.Mesh{
           state=fuel;
           gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
         }`,
-      fragmentShader:/* glsl */`
+      fragmentShader:`
         uniform float time;
         varying vec2 coord;
         varying vec4 state;
@@ -152,9 +150,6 @@ class Front extends T.Mesh{
   dispose(){this.geometry.dispose();this.material.dispose()}
 }
 
-// Uniform barycentric subdivision preserves the original surface silhouette
-// and works on indexed, non-indexed or UV-free static meshes. Vertices in a
-// common spatial cell share heat even at seams of adjacent primitives.
 function tessellate(mesh,cell,mat,store){
   const geometry=mesh.geometry,ip=geometry.index;
   const size=ip?.count??geometry.attributes.position.count;
@@ -277,8 +272,6 @@ export class SurfaceSystem extends T.Group{
     if(changed)this.invalidate();
   }
   damage(p,r,flame,wet){
-    // Load contiguous tagged meshes for a moving front. Distant surfaces
-    // stay dormant until they are approached by the active fire.
     this.prepare(p,r+this.cell*2);
     let hits=0;
     for(const s of this.surfaces.values()){
@@ -358,8 +351,6 @@ export class SurfaceSystem extends T.Group{
         n.influx=0;
         n.glow=Math.max(0,n.glow-step*(.21+wet*.64));
         if(n.heat===0&&n.glow===0){
-          // A cold receiver can be ignited much later, after a neighboring
-          // mesh has been removed or fractured. Drop its adjacency cache.
           n.neighbors=null;
           active.delete(n);
         }

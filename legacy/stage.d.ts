@@ -1,6 +1,6 @@
 import type { OrthographicCamera, PerspectiveCamera, Scene, WebGLRenderer, WebGLRenderTarget } from 'three';
 import type { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
-import type { FireEffect } from './fire.js';
+import type { FireEffect, Lighting, Obstacle } from './fire.js';
 
 export class FireStage {
   constructor(renderer: WebGLRenderer, scene: Scene, camera: PerspectiveCamera | OrthographicCamera, layer?: number);
@@ -18,6 +18,12 @@ export class FireStage {
   exposure: number;
   vignette: number;
   reflection: boolean;
+  /** Smoke lighting for every effect. Null reads the scene's lights. */
+  lighting: Lighting | null;
+  /** Walls and roofs which smoke flows around. Null switches this off. */
+  obstacles: readonly Obstacle[] | null;
+  /** Smoke dims the sun and sky on everything behind it. */
+  smokeShadows: boolean;
   /** Opaque-pass MSAA. Requests round down to a supported count up to 4. */
   samples: number;
   add(effect: FireEffect): this;

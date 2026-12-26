@@ -16,7 +16,7 @@ export function synthesize(name,duration,hit=0,rate=24000){
     const air=low*1.34+.64*mid+.075*top;
     let sound=.046*air;
     if(t<0 && /Meteor/.test(name)){
-      const lift=Math.exp(2.7*t);
+      const lift=Math.exp(5.6*t);
       sound+=lift*(.57*air+.072*Math.sin(TAU*(74*t+96*lift))+.052*top);
     }
     if(t>=0&&!steady){
@@ -38,9 +38,24 @@ export function synthesize(name,duration,hit=0,rate=24000){
       const d=t-.39;
       sound+=Math.min(1,d*540)*((3.87*low+1.35*mid)*Math.exp(-1.68*d)+.42*Math.sin(TAU*(34*d+1.62*(1-Math.exp(-43*d))))*Math.exp(-3.8*d)+.52*top*Math.exp(-7*d));
     }
+    if(name==='FuelTanker'){
+      if(t<0)sound+=(.30*top+.10*n+.05*Math.sin(TAU*(410*time+90*time*time)))*Math.min(1,time*1.6)*(.35+.65*Math.exp(2.4*t))+.5*air*Math.min(1,time);
+      else{
+        sound+=Math.min(1,t*60)*(3.1*low+.9*mid)*Math.exp(-.62*t)+.46*Math.sin(TAU*(26*t+2.6*(1-Math.exp(-21*t))))*Math.exp(-1.9*t);
+        if(random()<.0007)grain=random()*.5;
+        grain*=.984;
+        sound+=Math.min(1,t*.9)*(1.25*air*(.72+.42*Math.tanh(49*wind))+grain*(n-top))*Math.exp(-.12*Math.max(0,t-5));
+      }
+    }
+    if(name==='HighExplosive'&&t>=0){
+      sound+=Math.min(1,t*2400)*(1.9*(n-.4*top)*Math.exp(-46*t)+1.5*top*Math.exp(-15*t)+
+        .62*Math.sin(TAU*(31*t+2.1*(1-Math.exp(-38*t))))*Math.exp(-4.6*t));
+      if(random()<.0011)grain=random()*.5;
+      grain*=.975;
+      sound+=grain*(n-top)*Math.min(1,Math.max(0,t-.7)*1.6)*Math.exp(-.8*Math.max(0,t-1.6));
+    }
     if(name==='Candle')sound*=.14;
     if(name==='FireTornado')sound*=1+.51*Math.sin(time*5);
-    if(name==='VolcanicEruption')sound+=.49*air;
     const echo=i>rate*.23?buf[i-Math.round(rate*.23)]*.27:0;
     buf[i]=Math.tanh(sound*1.25+echo)*.86*Math.min(1,time*28,(duration-time)*3.1);
   }

@@ -1,6 +1,6 @@
 import type { BoxGeometry, Data3DTexture, IUniform, InstancedBufferGeometry, Mesh, Object3DEventMap,
   PlaneGeometry, PointLight, ShaderMaterial, Texture } from 'three';
-import { Group } from 'three';
+import { Group, type Box3, type Color, type Object3D, type Vector3 } from 'three';
 
 export type Preset = 'Campfire' | 'Explosion' | 'Candle' | 'Afterburner' | 'Spectral' | 'Wildfire' | 'Nuclear';
 export interface Settings {
@@ -29,6 +29,12 @@ export interface Settings {
   haze: number;
   /** Applies to Explosion and Nuclear. */
   shockwave: boolean;
+  /** Explosion only. Seconds until the smoke has cleared, 1–60. Defaults to 7. */
+  life?: number;
+  /** Explosion only. Dust lifted from the ground, 0–2. Use 0 above the ground. */
+  dust?: number;
+  /** Explosion and Nuclear. Smoke shadow on the emitter's local ground plane. */
+  shadow?: boolean;
   /** Nuclear only. Width multiplier for the rolling cap, 0.60–1.28. */
   capWidth?: number;
   /** Nuclear only. Width multiplier for the column, 0.55–1.65. */
@@ -40,19 +46,43 @@ export interface Settings {
   /** Nuclear only. Show the pale collar of vapour under the cap. */
   condensation?: boolean;
 }
-export type EffectOptions = Partial<Settings> & {preset?: Preset};
-export type SavedPreset = Settings & {preset: Preset};
+/**
+ * Fuel burns in the air. Impact throws a curtain of soil from the ground.
+ * Charge is a detonation with a brief flash, fast smoke and a dust surge.
+ * Tank is a large mass of fuel that climbs, rolls and burns for seconds.
+ */
+export type BlastStyle = 'fuel' | 'impact' | 'charge' | 'tank';
+export const blastStyles: readonly BlastStyle[];
+export type Surface = 'soil' | 'sand' | 'gravel' | 'concrete' | 'grass' | 'wet' | 'water';
+export const surfaces: Readonly<Record<Surface, Readonly<{dust: number; color: readonly number[]}>>>;
+/** Smoke treats each solid as its world-space bounding box. The nearest six are used. */
+export type Obstacle = Box3 | Object3D;
+/** World-space smoke lighting. Colors are linear radiance. */
+export interface Lighting {
+  /** Points toward the sun. */
+  direction: Vector3;
+  sun: Color;
+  sky: Color;
+  ground?: Color;
+}
+/** Collect smoke lighting from a scene's lights, or null when it has none. */
+export function readLights(scene: Object3D): Lighting | null;
+export type EffectOptions = Partial<Settings> & {preset?: Preset; style?: BlastStyle};
+export type SavedPreset = Settings & {preset: Preset; style?: BlastStyle};
 export type PresetSettings = Pick<Settings, 'width'|'height'|'wind'|'turbulence'|'speed'|'smoke'|'sparks'|'color'|'capWidth'|'stemWidth'|'lift'|'flash'|'condensation'>;
 export const presets: Readonly<Record<Preset, Readonly<PresetSettings>>>;
 export const vertexShader: string;
 export const fragmentShader: string;
-export const burstDuration: 3.6;
+export const burstDuration: 7;
 export const nuclearDuration: 10;
 /** Returns seconds for one-shot presets and Infinity for continuous effects. */
 export function effectDuration(preset: Preset): number;
 export class FireEffect extends Group<Object3DEventMap & { dispose: {} }> {
   constructor(options?: EffectOptions);
   readonly preset: Preset;
+  readonly style: BlastStyle;
+  /** True for effects with lit smoke. */
+  readonly lit: boolean;
   readonly settings: Readonly<Settings>;
   readonly time: number;
   readonly duration: number;
@@ -69,6 +99,12 @@ export class FireEffect extends Group<Object3DEventMap & { dispose: {} }> {
     sceneColor: IUniform<Texture | null>;
   };
   configure(patch?: Partial<Settings>): this;
+  /** Override smoke lighting. Null follows the stage, then the scene's lights. */
+  setLighting(lighting?: Lighting | null): this;
+  setObstacles(list?: readonly Obstacle[] | null): this;
+  setSurface(surface?: Surface): this;
+  /** World heading of the wind in radians. */
+  windDirection: number;
   /** Seek in simulation seconds, independent of playback speed. */
   seek(seconds: number): this;
   /** Advance by real elapsed seconds multiplied by settings.speed. */

@@ -1,3 +1,6 @@
 import {lightning} from './earthLightning.js';
-import {meteor,volcano,tornado} from './earthEvents.js';
-export const earth={Lightning:lightning,MeteorImpact:meteor,VolcanicEruption:volcano,FireTornado:tornado};
+import {meteor} from './meteor.js';
+import {tornado} from './whirl.js';
+import {charge} from './charge.js';
+import {tanker} from './tanker.js';
+export const earth={Lightning:lightning,MeteorImpact:meteor,FireTornado:tornado,HighExplosive:charge,FuelTanker:tanker};

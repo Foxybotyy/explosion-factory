@@ -15,8 +15,6 @@ export async function textures(name) {
   return Promise.all([load(name),load('Atlas'),load(name+'Back')]);
 }
 
-// Hero compositions. Sky parameters are longitude, horizon, angular scale,
-// and exposure. The foreground remains fully navigable.
 const shots={
   Nuclear:    {sky:[.234,.388,.456,.212],yaw:.001,pitch:-.074,d:28.65,aim:[0,3.24,0],offset:0,at:2.74},
   Campfire:   {sky:[.599,.444,.736,.59],yaw:.06,pitch:.052,d:4.95,aim:[0,.962,0],offset:.106,at:1.31},
@@ -32,8 +30,6 @@ export function frameCamera(camera,controls,fx,delta=0,multiplier=1){
   const target=new T.Vector3(...shot.aim);
   const ratio=camera.aspect;
   const portrait=Math.max(1,Math.min(2.4,(name==='Afterburner'||name==='Wildfire'?1.48:name==='Nuclear'?1.27:1.04)/ratio));
-  // The studio sets retain their original camera positions at stock sizes.
-  // Reframe larger user emitters along their local axis on a camera reset.
   const stock=presets[name],s=fx.settings;
   const dy=Math.max(0,s.height-stock.height);
   const dx=Math.max(0,s.width-stock.width);
@@ -64,7 +60,7 @@ export function frameCamera(camera,controls,fx,delta=0,multiplier=1){
   return target;
 }
 
-const envGLSL=/* glsl */`
+const envGLSL=`
 uniform sampler2D pano,reversePano;
 uniform float reverseHorizon;
 uniform vec4 sky;
@@ -85,7 +81,7 @@ vec3 environment(vec3 r,float lod){
 }
 `;
 
-const common=/* glsl */`
+const common=`
 varying vec3 W, N0, localP;
 varying vec2 UV;
 uniform float time, watts, glow, flashPower;
@@ -158,14 +154,14 @@ export function sceneKit(scene,fx,stage,maps) {
   };
   const skyMaterial=new T.ShaderMaterial({
     uniforms,depthWrite:false,depthTest:false,
-    vertexShader:/* glsl */`
+    vertexShader:`
       varying vec3 ray;
       void main(){
         vec4 pos=inverse(projectionMatrix)*vec4(position.xy,1.,1.);
         ray=transpose(mat3(viewMatrix))*pos.xyz;
         gl_Position=vec4(position.xy,.99999,1.);
       }`,
-    fragmentShader:/* glsl */`
+    fragmentShader:`
       varying vec3 ray;
       ${envGLSL}
       uniform float flashPower;
@@ -201,7 +197,7 @@ export function sceneKit(scene,fx,stage,maps) {
   function material(code,vertex='',options={}){
     const mat=new T.ShaderMaterial({
       uniforms,side:T.DoubleSide,
-      vertexShader:/* glsl */`
+      vertexShader:`
         varying vec3 W,N0,localP;
         varying vec2 UV;
         uniform float time;

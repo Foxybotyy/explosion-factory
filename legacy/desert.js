@@ -1,15 +1,13 @@
 import * as T from 'three';
 import {rock} from './camp.js';
 
-// A dry basin with a shallow alluvial wash. The ground, basalt and
-// illuminated dust are separate from both the panorama and the emitter.
 export function nuclear(kit,fx,stage){
   const {random:R,mesh,batch,material,uniforms:u}=kit;
   u.ambient.value.setRGB(.116,.155,.228);
   u.keyColor.value.setRGB(.256,.236,.219);
   u.keyDir.value.set(-.68,.36,-.72).normalize();
   stage.shine.strength=.155;
-  const basin=material(/* glsl */`
+  const basin=material(`
     vec2 uv=W.xz;
     float r=length(uv);
     float shift=fbm(uv*vec2(.17,.38));
@@ -45,7 +43,7 @@ export function nuclear(kit,fx,stage){
   }
   floor.computeVertexNormals();
   mesh(floor,basin);
-  const basalt=material(/* glsl */`
+  const basalt=material(`
     vec3 q=W*1.257;
     vec3 a=abs(N);
     vec3 tri=pow(a,vec3(5.));
@@ -70,7 +68,6 @@ export function nuclear(kit,fx,stage){
     g.translate(r*Math.cos(a),-.045-.22*s,r*Math.sin(a));
     pieces.push(g);
   }
-  // Jagged foreground ledges frame the basin without occluding the emitter.
   for(let i=0;i<128;i++){
     const side=i%2?1:-1;
     const z=10.73+R()*4.7;

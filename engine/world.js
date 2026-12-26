@@ -19,8 +19,6 @@ function checkMesh(mesh){
     throw new TypeError('Use a single triangle mesh with a position attribute');
 }
 
-// This layer owns its simulation and generated geometry. It never takes
-// ownership of a game model's geometry, textures or materials.
 export class FireWorld extends T.Group {
   constructor({seed=1,cellSize=.34,groundY=0,maxChunks=36,rainDrops=6144,rainSpan=22,contactShadows=true}={}){
     super();
@@ -107,8 +105,6 @@ export class FireWorld extends T.Group {
     if(!Number.isFinite(dt)||dt<0)throw new RangeError('Expected nonnegative elapsed seconds');
     this.time+=dt;
     this.pending+=dt;
-    // Fixed contacts and heat propagation replay identically under variable
-    // frame cadence. With no active events only the analytic sky needs time.
     const step=1/60;
     let ticks=0;
     while(this.pending>=step-1e-8){

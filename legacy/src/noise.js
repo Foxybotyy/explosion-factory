@@ -1,7 +1,5 @@
 import * as T from 'three';
 
-// A periodic, interpolated 3D vector field. A single fetch supplies three
-// independent channels for displacement and a fourth for scalar detail.
 let shared, references = 0;
 export function seeded(seed) {
   return function random() {
@@ -56,8 +54,6 @@ export function dropNoise(){
   }
 }
 
-// Cellular distance and the direction to the closest seed for approximating
-// a cauliflower-like surface and its rim light. Only explosions allocate this.
 let cellular, blastUsers=0;
 export function takeCells() {
   blastUsers++;

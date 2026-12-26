@@ -1,7 +1,5 @@
 import {Color,Vector3,MathUtils} from 'three';
 
-// Every editable node maps to a bounded scalar expression. Only generated
-// identifiers and finite numeric literals ever reach the shader compiler.
 export const operators={
   Noise:[], Height:[], Density:[], Radius:[], Pulse:[], Constant:[],
   Multiply:['A','B'], Add:['A','B'], Invert:['A'], Threshold:['A'],
@@ -64,7 +62,6 @@ export function installGraph(f,compiled){
     for(const k of ['cxRamp','cxTemperature','cxShade','cxSeed'])u[k]={value:0};
   }
   const src=m.userData.cinderSource;
-  // The scalar graph is evaluated in emitter space before optical integration.
   const shade=`
     if(s.extinction>0.00005 || dot(s.emission,s.emission)>.000001){
       float cxE=max(max(s.emission.r,s.emission.g),s.emission.b);
@@ -77,6 +74,7 @@ export function installGraph(f,compiled){
       s.emission*=cxGain*vec3(1.-max(0.,cxTemperature)*.29,1.+.27*cxTemperature,exp2(2.55*cxTemperature));
       s.extinction*=cxAlpha;
       s.emission*=cxAlpha;
+      #ifndef LIT
       if(cxShade>.001 && s.extinction>.09 && cxHeat<.48){
         vec3 qlight=p*vec3(3.5,4.1,3.5)-vec3(0.,t*.77,0.);
         vec3 dlight=vec3(-.28,.52,-.19);
@@ -84,6 +82,7 @@ export function installGraph(f,compiled){
         float shade=clamp(.75+.74*occult+.22*p.y,.34,1.14);
         s.emission*=mix(vec3(1.),vec3(.94,.98,1.08)*shade,cxShade*(1.-smoothstep(.12,.48,cxHeat)));
       }
+      #endif
     }
     float delta=ds*fade;`;
   m.fragmentShader=declarations+src.replace('float delta=ds*fade;',shade);

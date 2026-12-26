@@ -44,8 +44,6 @@ function facesFor(mesh,matrix){
   return faces;
 }
 
-// Trace individual section loops. Multiple disjoint objects in a glTF
-// primitive should not acquire a giant triangular bridge when cut.
 function closeSection(segments,normal,sides,precision){
   const u=v().crossVectors(normal,Math.abs(normal.x)<.8?X:Y).normalize();
   const w=v().crossVectors(normal,u);
@@ -126,8 +124,6 @@ function breakApart(faces,hit,count,rand){
     let largest=0,choice=-1;
     for(let i=0;i<parts.length;i++){
       const part=parts[i];
-      // Denser pieces near the impact. Long, thin walls still get broken
-      // along their surface rather than into layers parallel to the face.
       const score=part.size.lengthSq()/(.2+part.bounds.distanceToPoint(hit)/span);
       if(score>largest){choice=i;largest=score}
     }
@@ -173,7 +169,7 @@ function makeCutMaterial(){
   return new T.ShaderMaterial({
     side:T.DoubleSide,
     uniforms:{glow:{value:1}},
-    vertexShader:/* glsl */`
+    vertexShader:`
       varying vec2 q;
       varying vec3 N;
       void main(){
@@ -181,7 +177,7 @@ function makeCutMaterial(){
         N=normalize(mat3(modelMatrix)*normal);
         gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
       }`,
-    fragmentShader:/* glsl */`
+    fragmentShader:`
       varying vec2 q;
       varying vec3 N;
       uniform float glow;
@@ -210,8 +206,6 @@ function makeCutMaterial(){
    });
 }
 
-// Small chips use one instanced draw and a separate ballistic integrator.
-// Large fragments retain real shell geometry and cut faces.
 function spray(bodies,hit,strength,rand){
   const n=bodies.length*4;
   const geo=new T.IcosahedronGeometry(1,0);
@@ -273,7 +267,7 @@ function shadows(n){
   geo.setAttribute('weight',new T.InstancedBufferAttribute(new Float32Array(n),1).setUsage(T.DynamicDrawUsage));
   const mat=new T.ShaderMaterial({
     transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-3,polygonOffsetUnits:-3,
-    vertexShader:/* glsl */`
+    vertexShader:`
       attribute float weight;
       varying vec2 v;
       varying float w;
@@ -282,7 +276,7 @@ function shadows(n){
         w=weight;
         gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position,1.);
       }`,
-    fragmentShader:/* glsl */`
+    fragmentShader:`
       varying vec2 v;
       varying float w;
       void main(){gl_FragColor=vec4(.0,.0,.0,w*pow(1.-smoothstep(.0,.50,length(v)),1.72));}`
@@ -307,8 +301,6 @@ function updateShadows(mesh,bodies,floor){
   }
   weight.needsUpdate=mesh.instanceMatrix.needsUpdate=true;
 }
-// Pick a broad supporting facet near the lowest point of a fragment. A
-// resting wedge rolls onto this facet instead of balancing on a corner.
 const down=new T.Vector3(0,-1,0);
 function restPose(chunk,points){
   const a=v(),b=v(),c=v(),best=v();
@@ -411,8 +403,6 @@ export class Rupture extends T.Group {
     }
     for(const b of this.bodies){
       if(b.sleep)continue;
-      // Support against the floor uses the actual rotated mesh, not the
-      // broad-phase sphere. Flat fragments settle without hovering.
       const {chunk,velocity,omega,bounds}=b;
       const e=M.makeRotationFromQuaternion(chunk.quaternion).elements;
       let minY=Infinity;

@@ -1,5 +1,3 @@
-// Optional offline baking for a 2D game or a particle system. This module
-// uses its own camera and a separate emitter so the scene stays untouched.
 import * as T from 'three';
 import {FullScreenQuad} from 'three/addons/postprocessing/Pass.js';
 import {FireEffect} from './fire.js';
@@ -8,8 +6,6 @@ function frame(fx,camera) {
   const {width:w,height:h,wind,turbulence}=fx.settings;
   const kind=fx.preset, nuclear=kind==='Nuclear', blast=kind==='Explosion', jet=kind==='Afterburner';
   const candle=kind==='Candle', front=kind==='Wildfire';
-  // Keep a single pivot and camera through the entire take. The fading
-  // outer border catches a few stray sparks that extend past these bounds.
   const tall=nuclear?1.68+1.12*(fx.settings.lift-1):blast?1.7:candle?1.125:jet?1.32:1.52;
   const wide=nuclear?1.43*Math.max(1,fx.settings.capWidth):blast?1.73:candle?.72:jet?1.17:front?1.17:1.14;
   const shift=(nuclear?.57:blast?.39:jet?.64:.51)*wind;
@@ -46,7 +42,6 @@ export function finish(texture,second,exposure) {
         return x;
       }
       void main(){
-        // Flip Y here for top-to-bottom ImageData after readPixels.
         vec2 uv=vec2(vUv.x,1.-vUv.y);
         vec2 t=vec2(.69)/vec2(textureSize(a,0));
         vec4 core=tap(uv);
@@ -55,7 +50,6 @@ export function finish(texture,second,exposure) {
         vec3 x=max(vec3(0.),raw.rgb)*exposure;
         vec3 mapped=clamp((x*(2.51*x+.12))/(x*(2.43*x+.59)+.18),0.,1.);
         vec3 rgb=sRGBTransferOETF(vec4(mapped,1.)).rgb;
-        // Use enough coverage to encode an emissive pixel in straight alpha.
         float opacity=clamp(max(raw.a,max(rgb.r,max(rgb.g,rgb.b))),0.,1.);
         float r=max(abs(uv.x-.5),abs(uv.y-.5));
         float pad=1.-smoothstep(.427,.491,r);
@@ -64,12 +58,6 @@ export function finish(texture,second,exposure) {
   }));
 }
 
-/**
- * Render a transparent, straight-alpha PNG source. The returned canvas is
- * detached from the DOM. Save it via canvas.toBlob or pass it to a texture.
- * @param {T.WebGLRenderer} renderer
- * @param {FireEffect} source
- */
 export async function bakeSprites(renderer,source,options={}) {
   const {columns=1,size=columns===1?1024:256,exposure=1,onProgress,signal}=options;
   if(![1,4,6,8,16].includes(columns)||![128,256,512,1024,2048].includes(size)||columns*size>4096)
@@ -83,7 +71,7 @@ export async function bakeSprites(renderer,source,options={}) {
   const pixels=new Uint8Array(size*size*4);
   const image=new ImageData(new Uint8ClampedArray(pixels.buffer),size,size);
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(16,1,.01,100);
-  const fx=new FireEffect({...source.exportPreset(),loop:false,light:false,steps:Math.max(source.settings.steps,columns===1?156:108)});
+  const fx=new FireEffect({...source.exportPreset(),loop:false,light:false,shadow:false,steps:Math.max(source.settings.steps,columns===1?156:108)});
   const pivot=frame(fx,camera);
   scene.add(fx);
   const target=type=>new T.WebGLRenderTarget(size,size,{type,depthBuffer:false});
@@ -111,8 +99,6 @@ export async function bakeSprites(renderer,source,options={}) {
         const t=count===1?start:blast?phase*duration:start+(.24+phase)*duration*speed;
         tile(t,a);
         const blend=loop?T.MathUtils.smoothstep(phase,.76,1):0;
-        // Dissolve the last quarter into pre-roll in linear light. The next
-        // frame after the end is the first frame, one sample interval later.
         if(blend>0)tile(t-duration*speed,b);
         pack.material.uniforms.blend.value=blend;
         renderer.setRenderTarget(out);

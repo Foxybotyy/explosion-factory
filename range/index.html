@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Explosion Factory Test Range</title>
+<style>/* STYLE */</style>
+</head>
+<body>
+<canvas id="view" aria-label="Test range. Click the ground to set off the chosen effect."></canvas>
+<div id="fault" hidden></div>
+<section id="effects" aria-label="Effects">
+  <h1>Test Range</h1>
+  <div id="list" role="radiogroup" aria-label="Effect"></div>
+</section>
+<section id="panel" aria-label="Conditions">
+  <div class="group">
+    <h2>Light</h2>
+    <div class="choice" id="times"></div>
+  </div>
+  <div class="group">
+    <h2>Camera</h2>
+    <div class="choice" id="views"></div>
+  </div>
+  <div class="group" id="sliders"></div>
+  <div class="group">
+    <label class="check"><span>Sound</span><input type="checkbox" id="sound"></label>
+    <label class="check"><span>Softer flashes</span><input type="checkbox" id="soft"></label>
+  </div>
+  <div class="group">
+    <button id="copy" class="strong">Copy code</button>
+    <button id="defaults">Default settings</button>
+  </div>
+</section>
+<p id="hint" role="status"></p>
+<section id="bar" aria-label="Playback">
+  <button id="fire" class="strong" title="R">Fire</button>
+  <button id="pause" title="Space">Pause</button>
+  <button id="step" title="Period" disabled>Next frame</button>
+  <label class="speed"><span>Speed</span><select id="speed"><option value="1">Normal</option><option value="0.5">Half</option><option value="0.25">Quarter</option><option value="0.1">Tenth</option></select></label>
+  <button id="reset" title="X">Reset<span class="wide">&nbsp;range</span></button>
+  <button id="more" aria-expanded="false" aria-controls="panel">Settings</button>
+  <output id="fps"></output>
+</section>
+<script>/* APP */</script>
+</body>
+</html>

@@ -42,7 +42,9 @@ GLB import accepts self-contained, uncompressed glTF 2.0 binaries. Supply embedd
 
 ## Try the test range
 
-[Download Test-Range.html](https://raw.githubusercontent.com/Foxybotyy/explosion-factory/main/Test-Range.html) (right-click, then save) and open it in a browser with WebGL 2. It is one file and needs no install or connection.
+[![The fuel tanker in the test range](docs/test-range.jpg)](https://foxybotyy.github.io/explosion-factory/)
+
+**[Open the test range](https://foxybotyy.github.io/explosion-factory/)** in a browser with WebGL 2. To use it offline, save [Test-Range.html](https://raw.githubusercontent.com/Foxybotyy/explosion-factory/main/Test-Range.html) (right-click, then save) and open it. It is one file.
 
 - Pick any of the 13 effects and click the ground to set it off there. Up to five can run together.
 - Brick wall, barrels, crates and glass react to the blasts. **Reset range** puts them back.
